@@ -1,6 +1,6 @@
 import { useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { ChevronRight, Pause, Play, Search, X } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import {
   KB_MORE_TOPICS,
   KB_POPULAR_TOPICS,
@@ -70,16 +70,10 @@ export function KbPage() {
   const visibleTopics = showAll ? KB_MORE_TOPICS : KB_MORE_TOPICS.slice(0, 9)
 
   return (
-    <main id="main-content" className="kb-page">
-      <header className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">Support &amp; tutorials</div>
-          <h1>Knowledge base.</h1>
-          <p className="lp-hero-sub">Find answers to your questions and learn how Valhalla works.</p>
-          <div className="kb-search" style={{ width: '100%', marginTop: 28 }}>
+    <main id="main-content" className="kb-page product-terminal more-terminal">
+      <ProductPageHeader title="Knowledge base">
+        <p className="more-page-description">Find answers to your questions and learn how Valhalla works.</p>
+          <div className="kb-search">
             <Search size={18} aria-hidden="true" />
             <input
               type="text"
@@ -96,8 +90,7 @@ export function KbPage() {
               </button>
             )}
           </div>
-        </div>
-      </header>
+      </ProductPageHeader>
 
       <div className="tv-container kb-body">
         {results ? (

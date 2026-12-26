@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronRight, Newspaper } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ChevronRight } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import './morePages.css'
 import {
   NEWS_CORPORATE,
@@ -113,20 +113,10 @@ export function NewsPage() {
   }
 
   return (
-    <main id="main-content" className="nws-page lp-page" style={{ paddingBottom: 80 }}>
-      <header className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Newspaper size={13} aria-hidden="true" />
-            <span>Global market wire</span>
-          </div>
-          <h1>News Flow.</h1>
-          <p className="lp-hero-sub">Don&apos;t miss a trick with global market headlines across equities, macro, FX, and crypto.</p>
-        </div>
-      </header>
+    <main id="main-content" className="nws-page lp-page product-terminal" style={{ paddingBottom: 80 }}>
+      <ProductPageHeader title="News Flow">
+
+</ProductPageHeader>
 
       <nav className="nws-tabs" aria-label="News sections">
         <div className="tv-container nws-tabs-inner">

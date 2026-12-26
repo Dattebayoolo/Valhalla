@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, MessageSquare, Play, RefreshCw, Rocket } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { ChartThumbnail } from '../components/Charts'
 import { authorInitials, formatCompactCount } from '../components/IdeaCard'
 import './morePages.css'
@@ -187,21 +187,9 @@ export function IdeasPage({
   }
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <MessageSquare size={13} aria-hidden="true" />
-            <span>Community analysis &amp; setups</span>
-          </div>
-          <h1>Community ideas.</h1>
-          <p className="lp-hero-sub">
-            Trade ideas, technical analysis, and market forecasts from the Valhalla community.
-          </p>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Idea feed" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
+    <main id="main-content" className="lp-page product-terminal community-terminal">
+      <ProductPageHeader title="Trading Ideas">
+<div className="tv-pill-tabs" role="tablist" aria-label="Idea feed" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
             <button
               type="button"
               role="tab"
@@ -221,8 +209,7 @@ export function IdeasPage({
               Editors&apos; picks
             </button>
           </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">

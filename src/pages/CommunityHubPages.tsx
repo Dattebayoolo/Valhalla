@@ -9,8 +9,6 @@ import {
   Rocket,
   Search,
   Star,
-  Trophy,
-  Users,
   X,
 } from 'lucide-react'
 import {
@@ -21,8 +19,8 @@ import {
   WALL_OF_LOVE_POSTS,
   type ScriptItem,
 } from '../data/navbarPagesData'
-import heroEarthImg from '../assets/hero-earth.jpg'
-import footerRocketImg from '../assets/footer-rocket.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
+
 import './navbarPages.css'
 import './morePages.css'
 
@@ -71,23 +69,9 @@ export function ScriptsPage({
   }
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Code2 size={13} aria-hidden="true" />
-            <span>{tab === 'marketplace' ? 'Verified authors · ValScript' : 'Created by traders · ValScript'}</span>
-          </div>
-          <h1>{tab === 'marketplace' ? 'Indicator marketplace.' : 'Indicators and strategies.'}</h1>
-          <p className="lp-hero-sub">
-            {tab === 'marketplace'
-              ? 'Discover audited indicator suites and algorithmic bundles published by verified quant authors.'
-              : 'Explore open-source studies, automated strategies, and reusable libraries ready for Supercharts.'}
-          </p>
-          <div className="tv-pill-tabs" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }} role="tablist" aria-label="Scripts catalog tab">
+    <main id="main-content" className="lp-page product-terminal community-terminal">
+      <ProductPageHeader title={tab === 'marketplace' ? 'Indicator Marketplace' : 'Indicators and Strategies'}>
+<div className="tv-pill-tabs" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }} role="tablist" aria-label="Scripts catalog tab">
             {([
               ['popular', 'Popular'],
               ['marketplace', 'Marketplace'],
@@ -105,8 +89,8 @@ export function ScriptsPage({
               </button>
             ))}
           </div>
-        </div>
-      </section>
+
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -268,27 +252,15 @@ export function LeapPage({ onOpenAuth }: { onOpenAuth: () => void }) {
   const filtered = CONTEST_EVENTS.filter((c) => statusFilter === 'All' || c.status === statusFilter)
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={footerRocketImg} alt="" className="lp-hero-bg lp-hero-bg--rocket" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Trophy size={13} aria-hidden="true" />
-            <span>Risk-free paper competitions</span>
-          </div>
-          <h1>The Leap.</h1>
-          <p className="lp-hero-sub">
-            Compete against traders worldwide in zero-risk simulated tournaments with real cash prize pools and verified leaderboards.
-          </p>
-          <div className="lp-hero-actions">
+    <main id="main-content" className="lp-page product-terminal community-terminal">
+      <ProductPageHeader title="The Leap">
+<div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary" onClick={onOpenAuth}>
               Join the next contest <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
-        </div>
-      </section>
+
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -398,21 +370,9 @@ export function LeapPage({ onOpenAuth }: { onOpenAuth: () => void }) {
 
 export function SocialNetworkPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Users size={13} aria-hidden="true" />
-            <span>Global trading community</span>
-          </div>
-          <h1>Trading, never alone.</h1>
-          <p className="lp-hero-sub">
-            Join over 100 million traders, chartists, and script authors sharing market theses, backtests, and open-source tools across every asset class.
-          </p>
-          <div className="lp-hero-actions">
+    <main id="main-content" className="lp-page product-terminal community-terminal">
+      <ProductPageHeader title="Power of Community">
+<div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary" onClick={() => onNavigate('#/ideas')}>
               Explore ideas <ArrowRight size={15} aria-hidden="true" />
             </button>
@@ -420,8 +380,8 @@ export function SocialNetworkPage({ onNavigate }: { onNavigate: (hash: string) =
               Browse scripts
             </button>
           </div>
-        </div>
-      </section>
+
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -488,27 +448,17 @@ export function WallOfLovePage() {
   const list = WALL_OF_LOVE_POSTS.filter((p) => cat === 'All' || p.category === cat)
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">#Valhalla</div>
-          <h1>Wall of Love.</h1>
-          <p className="lp-hero-sub">Real workflows and community highlights from traders building their edge on Valhalla.</p>
-          <div className="tv-pill-tabs" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
+    <main id="main-content" className="lp-page product-terminal community-terminal">
+      <ProductPageHeader title="Wall of Love">
+<div className="tv-pill-tabs" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
             {cats.map((c) => (
               <button key={c} type="button" aria-pressed={cat === c} className={cat === c ? 'is-active' : ''} onClick={() => setCat(c)}>
                 {c}
               </button>
             ))}
           </div>
-          <div className="lp-muted" style={{ marginTop: 14, fontSize: 13 }}>
-            Showing {list.length} of {WALL_OF_LOVE_POSTS.length} community highlights
-          </div>
-        </div>
-      </section>
+<p className="community-result-count">Showing {list.length} of {WALL_OF_LOVE_POSTS.length} community highlights</p>
+</ProductPageHeader>
       <section className="lp-section">
         <div className="lp-wrap lp-grid-3">
           {list.map((p) => (

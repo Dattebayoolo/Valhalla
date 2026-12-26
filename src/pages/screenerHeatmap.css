@@ -868,7 +868,7 @@
   z-index: 30;
 }
 
-.hmb-footer {
+.hmb-scale-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;

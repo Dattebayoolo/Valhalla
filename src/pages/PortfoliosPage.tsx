@@ -181,7 +181,7 @@ export function PortfoliosPage({
   }
 
   return (
-    <main id="main-content" className="nv-page">
+    <main id="main-content" className="nv-page product-terminal">
       <div className="nv-wrap">
         <div className="nv-head-row">
           <div>

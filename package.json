@@ -4,7 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "vite",
+    "dev:backend": "node scripts/backend.mjs run",
+    "build:backend": "node scripts/backend.mjs build --release",
+    "test:backend": "node scripts/backend.mjs test",
+    "start:backend": "node scripts/backend.mjs run --release",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

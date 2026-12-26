@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, CircleDot, Table2, TrendingDown, TrendingUp } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ChevronDown, Table2, TrendingDown, TrendingUp } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { SCREENER_STOCKS, type ScreenerStock } from '../data/terminalData'
 import './screenerHeatmap.css'
 import './morePages.css'
@@ -191,10 +191,10 @@ function bubbleVisual(value: number, cap: number) {
 
 export function HeatmapPage({
   onOpenScreener,
-  onOpenChart,
+  onOpenInstrument,
 }: {
   onOpenScreener: () => void
-  onOpenChart: (symbol: string) => void
+  onOpenInstrument: (symbol: string) => void
 }) {
   const [source, setSource] = useState<HeatSource>('SPX')
   const [sizeMetric, setSizeMetric] = useState<SizeMetric>('mktCapB')
@@ -345,7 +345,7 @@ export function HeatmapPage({
           boxShadow: `0 8px 24px rgba(0,0,0,0.45), 0 0 ${Math.round(Math.min(28, r * 0.45))}px ${vis.glow}, inset 0 1px 1px rgba(255,255,255,0.28)`,
         }}
         aria-label={`${stock.symbol} ${stock.name}, ${pctText}`}
-        onClick={() => onOpenChart(stock.symbol)}
+        onClick={() => onOpenInstrument(stock.symbol)}
         onMouseMove={() => setHovered({ stock, x, y })}
         onMouseLeave={() => setHovered(null)}
         onFocus={() => setHovered({ stock, x, y })}
@@ -374,19 +374,9 @@ export function HeatmapPage({
   }
 
   return (
-    <main id="main-content" className="hm-page hmb-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <CircleDot size={13} aria-hidden="true" />
-            <span>Bubble Heatmap · {source}</span>
-          </div>
-          <h1>Stock Heatmap.</h1>
-          <p className="lp-hero-sub">Explore live-style circular market bubbles grouped by sector orbit, sized by cap or volume.</p>
-          <div className="lp-hero-actions">
+    <main id="main-content" className="hm-page hmb-page lp-page product-terminal">
+      <ProductPageHeader title="Stock Heatmap">
+<div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary lp-cta-primary--sm" onClick={onOpenScreener}>
               <Table2 size={15} aria-hidden="true" />
               <span>Open in Screener</span>
@@ -397,8 +387,7 @@ export function HeatmapPage({
               </button>
             )}
           </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <div className="tv-container" style={{ paddingTop: 34 }}>
 
@@ -583,7 +572,7 @@ export function HeatmapPage({
         </div>
 
         {/* Diverging Color Scale + Tip */}
-        <div className="hmb-footer">
+        <div className="hmb-scale-controls">
           <div className="hm-legend" aria-label={`${scale.label} color scale`}>
             <div className="hm-legend-ticks">
               {scale.ticks.map((t) => (

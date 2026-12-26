@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ChevronDown, ShieldCheck, Star, Trophy } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { BROKERS, type BrokerCard } from '../data/marketData'
 import './navbarPages.css'
 import './morePages.css'
@@ -83,22 +83,10 @@ export function BrokersPage({
   }
 
   return (
-    <main id="main-content" className="lp-page">
-      {/* Full-bleed orbital hero matching landing page */}
-      <section className="lp-hero" aria-labelledby="brk-title">
-        <img src={heroEarthImg} alt="" aria-hidden="true" className="lp-hero-bg" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <ShieldCheck size={13} aria-hidden="true" />
-            <span>Verified multi-asset brokerages</span>
-          </div>
-          <h1 id="brk-title">Made to trade.</h1>
-          <p className="lp-hero-sub">
-            Connect directly to top regulated brokers, compare commissions transparently, and execute straight from Supercharts.
-          </p>
-          <div className="lp-odometer">
+    <main id="main-content" className="lp-page product-terminal broker-terminal">
+      <ProductPageHeader title="Top brokers">
+          <div className="broker-trade-count">
+            <ShieldCheck size={18} aria-hidden="true" />
             <strong aria-label={`${TRADE_TARGET.toLocaleString('en-US')} trades with real money`}>
               {trades.toLocaleString('en-US')}
             </strong>
@@ -112,8 +100,7 @@ export function BrokersPage({
               <Trophy size={15} aria-hidden="true" /> Broker Awards 2026
             </a>
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">

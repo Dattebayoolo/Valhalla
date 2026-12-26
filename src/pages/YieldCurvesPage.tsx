@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Landmark, TrendingUp } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, TrendingUp } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { BOND_BARS, YIELD_CURVE_POINTS } from '../data/marketData'
 import './morePages.css'
 
@@ -96,20 +96,10 @@ export function YieldCurvesPage() {
   const ranked = useMemo(() => [...CURVES].sort((a, b) => b.points[3].value - a.points[3].value), [])
 
   return (
-    <main id="main-content" className="yc-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <nav className="lp-breadcrumb" aria-label="Breadcrumb">
-            <span>Markets</span><ChevronRight size={13} aria-hidden="true" /><strong>Government bonds</strong>
-          </nav>
-          <div className="lp-hero-eyebrow"><Landmark size={13} aria-hidden="true" /> Rates &amp; fixed income · Illustrative</div>
-          <h1>Yield curves.</h1>
-          <p className="lp-hero-sub">Read the bond market’s outlook across maturities and compare sovereign yields around the world.</p>
-        </div>
-      </section>
+    <main id="main-content" className="yc-page lp-page product-terminal">
+      <ProductPageHeader title="Yield Curves">
+
+</ProductPageHeader>
 
       <div className="tv-container yc-container" style={{ paddingTop: 38 }}>
 

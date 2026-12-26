@@ -5,37 +5,22 @@ import {
   ArrowUpRight,
   BarChart3,
   Bell,
-  BookOpen,
-  Briefcase,
-  CalendarDays,
   Camera,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleDollarSign,
   Clock,
-  Code2,
   Crosshair,
-  Database,
-  Download,
   Eye,
   EyeOff,
-  Globe,
-  Heart,
   Info,
-  Landmark,
   Layers,
-  LineChart,
   Lock,
-  LogIn,
   Magnet,
   Mail,
   Maximize2,
-  Menu,
   MessageSquare,
-  Monitor,
-  Newspaper,
   Pause,
   PenTool,
   Play,
@@ -44,27 +29,20 @@ import {
   Rocket,
   RotateCcw,
   Ruler,
-  Scale,
   Search,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
-  Store,
   Telescope,
   TrendingUp,
-  Trophy,
   Type,
   Undo2,
-  UserRound,
-  Users,
   X,
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react'
 import heroEarthImg from './assets/hero-earth.jpg'
-import footerRocketImg from './assets/footer-rocket.jpg'
 import {
   BOND_BARS,
   BROKERS,
@@ -80,7 +58,6 @@ import {
   ECONOMIC_CALENDAR,
   ENERGY_FUTURES,
   FEATURED_IPOS,
-  FOOTER_COLUMNS,
   FOREX_IDEAS,
   FOREX_NEWS,
   FUTURES_IDEAS,
@@ -115,10 +92,16 @@ import { WorldInflationMap } from './components/WorldInflationMap'
 import { FlagCircle } from './components/FlagCircle'
 import { AuthCinematicCanvas } from './components/AuthCinematicCanvas'
 import { PricingPage } from './components/PricingPage'
+import { SiteHeader } from './components/SiteHeader'
+import { ValhallaLogo } from './components/ValhallaLogo'
+import { LANGUAGES } from './components/headerNavigation'
+import { SiteFooter } from './components/SiteFooter'
+import { AccountActions } from './components/AccountActions'
 import { IdeaCard, authorInitials } from './components/IdeaCard'
 import { IdeasPage } from './pages/IdeasPage'
 import { BrokersPage } from './pages/BrokersPage'
 import { ChartPage } from './pages/ChartPage'
+import { InstrumentProfilePage } from './pages/InstrumentProfilePage'
 import { NewsPage } from './pages/NewsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { KbPage } from './pages/KbPage'
@@ -143,170 +126,11 @@ import {
   SpaceMissionPage,
 } from './pages/CompanyPages'
 import './pages/pages.css'
+import './pages/landingWorkspace.css'
 import type { BillingCycle, PlanId } from './data/pricingData'
 
 const FX_TIMEFRAMES: FxTimeframe[] = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y']
 const SNAPSHOT_FUTURES = [ENERGY_FUTURES[0], ENERGY_FUTURES[1], METALS_FUTURES[0], METALS_FUTURES[2]]
-
-type NavMenuLink = {
-  label: string
-  description?: string
-  href: string
-  icon: LucideIcon
-}
-
-type NavMenuSection = {
-  title?: string
-  links: NavMenuLink[]
-}
-
-const NAV_ITEMS: { id: string; label: string; href: string; sections: NavMenuSection[] }[] = [
-  {
-    id: 'products',
-    label: 'Products',
-    href: '#/chart',
-    sections: [
-      {
-        links: [
-          {
-            label: 'Supercharts',
-            description: 'The one terminal to rule them all',
-            href: '#/chart',
-            icon: BarChart3,
-          },
-        ],
-      },
-      {
-        title: 'Individual tools',
-        links: [
-          { label: 'Screeners', href: '#/screener', icon: SlidersHorizontal },
-          { label: 'Heatmaps', href: '#/heatmap', icon: Layers },
-          { label: 'Calendars', href: '#/calendar', icon: CalendarDays },
-          { label: 'News Flow', href: '#/news', icon: Newspaper },
-          { label: 'Yield Curves', href: '#/yield-curves', icon: LineChart },
-          { label: 'Forex Cross Rates', href: '#/forex-cross-rates', icon: TrendingUp },
-          { label: 'Options', href: '#/options', icon: Activity },
-          { label: 'Macro Maps', href: '#/inflation-map', icon: Globe },
-        ],
-      },
-      {
-        title: 'About',
-        links: [
-          { label: 'Pricing', href: '#pricing', icon: CircleDollarSign },
-          { label: 'Features', href: '#/features', icon: Sparkles },
-          { label: "What's new", href: '#/whats-new', icon: Rocket },
-          { label: 'Market data', href: '#/data-coverage', icon: Database },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'community',
-    label: 'Community',
-    href: '#/ideas',
-    sections: [
-      {
-        links: [
-          {
-            label: 'The Leap',
-            description: 'Compete for real-money prizes',
-            href: '#/the-leap',
-            icon: Trophy,
-          },
-          {
-            label: 'Indicator marketplace',
-            description: 'Get scripts by verified authors',
-            href: '#/marketplace',
-            icon: Store,
-          },
-        ],
-      },
-      {
-        title: 'Created by traders',
-        links: [
-          { label: 'Trading ideas', href: '#/ideas', icon: MessageSquare },
-          { label: 'Indicators and strategies', href: '#/scripts', icon: Code2 },
-        ],
-      },
-      {
-        title: 'About',
-        links: [
-          { label: 'Power of community', href: '#/social-network', icon: Users },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'markets',
-    label: 'Markets',
-    href: '#/markets',
-    sections: [
-      {
-        links: [
-          { label: 'Entire world', href: '#/markets', icon: Globe },
-        ],
-      },
-      {
-        title: 'Assets',
-        links: [
-          { label: 'Indices', href: '#/markets/indices', icon: LineChart },
-          { label: 'Stocks', href: '#/markets/stocks', icon: BarChart3 },
-          { label: 'Crypto', href: '#/markets/crypto', icon: CircleDollarSign },
-          { label: 'Futures', href: '#/markets/futures', icon: Layers },
-          { label: 'Forex', href: '#/markets/forex', icon: TrendingUp },
-          { label: 'Fixed income', href: '#/markets/bonds', icon: Landmark },
-          { label: 'ETFs', href: '#/markets/etfs', icon: Briefcase },
-          { label: 'Economy', href: '#/markets/economy', icon: Globe },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'brokers',
-    label: 'Brokers',
-    href: '#/brokers',
-    sections: [
-      {
-        links: [
-          { label: 'Top brokers', href: '#/brokers', icon: Star },
-          { label: 'Compare brokers', href: '#/brokers-compare', icon: Scale },
-          { label: 'Awarded brokers', href: '#/broker-awards', icon: Trophy },
-        ],
-      },
-      {
-        title: 'About',
-        links: [
-          { label: 'Trading space', href: '#/trading', icon: ShieldCheck },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'more',
-    label: 'More',
-    href: '#/knowledge-base',
-    sections: [
-      {
-        links: [
-          { label: 'Knowledge base', href: '#/knowledge-base', icon: BookOpen },
-          { label: 'Downloads', href: '#/desktop', icon: Download },
-          { label: 'For business', href: '#/business', icon: Monitor },
-        ],
-      },
-      {
-        title: 'Company',
-        links: [
-          { label: 'About', href: '#/about', icon: Info },
-          { label: '#Valhalla', href: '#/wall-of-love', icon: Heart },
-          { label: 'Space mission', href: '#/space-mission', icon: Rocket },
-          { label: 'Careers', href: '#/careers', icon: Briefcase },
-          { label: 'Media kit', href: '#/media-kit', icon: Sparkles },
-          { label: 'Accessibility statement', href: '#/accessibility', icon: ShieldCheck },
-        ],
-      },
-    ],
-  },
-]
 
 const SECTION_LINKS = [
   { id: 'stocks', label: 'US stocks' },
@@ -316,51 +140,6 @@ const SECTION_LINKS = [
   { id: 'economy', label: 'Economy' },
   { id: 'brokers', label: 'Brokers' },
 ]
-
-const FOOTER_ROUTES: Record<string, string> = {
-  'Ultra Charts': '#/chart',
-  'Stock screener': '#/screener',
-  Stocks: '#/screener',
-  ETFs: '#/markets',
-  Bonds: '#/yield-curves',
-  'Stock heatmap': '#/heatmap',
-  'News Flow': '#/news',
-  Portfolios: '#/portfolios',
-  'Yield Curves': '#/yield-curves',
-  Options: '#/options',
-  'Macro Maps': '#/inflation-map',
-  Desktop: '#/desktop',
-  Mobile: '#/desktop',
-  Features: '#/features',
-  Pricing: '#pricing',
-  'Market data': '#/data-coverage',
-  Overview: '#/trading',
-  Economic: '#/calendar',
-  Earnings: '#/calendar',
-  Dividends: '#/calendar',
-  IPOs: '#/calendar',
-  Brokers: '#/brokers',
-  'Brokers comparison': '#/brokers-compare',
-  'The Leap': '#/the-leap',
-  'Who we are': '#/about',
-  'Space mission': '#/space-mission',
-  Blog: '#/whats-new',
-  Careers: '#/careers',
-  'Media kit': '#/media-kit',
-  'Accessibility Statement': '#/accessibility',
-  'Social network': '#/social-network',
-  'Wall of Love': '#/wall-of-love',
-  'Indicators & strategies': '#/scripts',
-  Marketplace: '#/marketplace',
-  'Editors’ picks': '#/ideas',
-  Trading: '#/ideas',
-  'Help Center': '#/knowledge-base',
-  Widgets: '#/business',
-  'Charting libraries': '#/business',
-  'Lightweight Charts™': '#/business',
-  'Advanced Charts': '#/business',
-  'Trading Platform': '#/business',
-}
 
 const SEARCH_CHIPS: { id: string; label: string; kinds?: string[] }[] = [
   { id: 'all', label: 'All' },
@@ -373,28 +152,6 @@ const SEARCH_CHIPS: { id: string; label: string; kinds?: string[] }[] = [
   { id: 'bonds', label: 'Bonds', kinds: [] },
   { id: 'economy', label: 'Economy', kinds: [] },
   { id: 'options', label: 'Options', kinds: [] },
-]
-
-const LANGUAGES: { code: string; label: string }[] = [
-  { code: 'EN', label: 'English' },
-  { code: 'EN', label: 'English (India)' },
-  { code: 'DE', label: 'Deutsch' },
-  { code: 'FR', label: 'Français' },
-  { code: 'ES', label: 'Español' },
-  { code: 'IT', label: 'Italiano' },
-  { code: 'PL', label: 'Polski' },
-  { code: 'TR', label: 'Türkçe' },
-  { code: 'RU', label: 'Русский' },
-  { code: 'PT', label: 'Português' },
-  { code: 'ID', label: 'Bahasa Indonesia' },
-  { code: 'MS', label: 'Bahasa Melayu' },
-  { code: 'TH', label: 'ภาษาไทย' },
-  { code: 'VI', label: 'Tiếng Việt' },
-  { code: 'JA', label: '日本語' },
-  { code: 'KO', label: '한국어' },
-  { code: 'ZH', label: '简体中文' },
-  { code: 'ZH', label: '繁體中文' },
-  { code: 'AR', label: 'العربية' },
 ]
 
 function SuperchartsShowcase({ onExplore }: { onExplore: () => void }) {
@@ -651,19 +408,6 @@ function IpoLogo({ ticker }: { ticker: string }) {
   )
 }
 
-function ValhallaLogo({ light = true, onClick }: { light?: boolean; onClick?: () => void }) {
-  return (
-    <a
-      className={`tv-brand ${light ? 'is-light' : 'is-dark'}`}
-      href="#top"
-      aria-label="Valhalla home"
-      onClick={onClick ? (e) => { e.preventDefault(); onClick() } : undefined}
-    >
-      <span>VALHALLA</span>
-    </a>
-  )
-}
-
 function SectionHeading({
   title,
   id,
@@ -699,48 +443,6 @@ function SubHeading({ title, href = '#' }: { title: string; href?: string }) {
         <ChevronRight size={18} className="tv-chevron" />
       </a>
     </h3>
-  )
-}
-
-function SocialIcons() {
-  const icons = [
-    {
-      label: 'X',
-      path: <path d="M18.244 2H21l-6.56 7.5L22 22h-6.18l-4.84-6.33L5.44 22H2.68l7.02-8.02L2 2h6.33l4.38 5.79L18.244 2zm-1.08 18h1.53L7.02 3.9H5.38L17.164 20z" fill="currentColor" />,
-    },
-    {
-      label: 'YouTube',
-      path: <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46a2.75 2.75 0 0 0-1.94 1.95A28.9 28.9 0 0 0 2 12a28.9 28.9 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.9 28.9 0 0 0 22 12a28.9 28.9 0 0 0-.42-4.81zM10 15.1V8.9l5.2 3.1L10 15.1z" fill="currentColor" />,
-    },
-    {
-      label: 'Instagram',
-      path: (
-        <>
-          <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" strokeWidth="2" />
-          <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" strokeWidth="2" />
-          <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
-        </>
-      ),
-    },
-    {
-      label: 'LinkedIn',
-      path: <path d="M6.5 9.5H3.8V20h2.7V9.5zM5.15 4a1.65 1.65 0 1 0 0 3.3 1.65 1.65 0 0 0 0-3.3zM20.2 13.7c0-3-1.6-4.4-3.75-4.4a3.22 3.22 0 0 0-2.95 1.62V9.5h-2.7V20h2.7v-5.65c0-1.48.72-2.45 2.02-2.45 1.2 0 1.98.82 1.98 2.45V20h2.7v-6.3z" fill="currentColor" />,
-    },
-    {
-      label: 'Telegram',
-      path: <path d="M21.4 4.6 3.1 11.7c-.8.3-.8 1.5 0 1.7l4.6 1.5 1.8 5.4c.2.7 1.1.9 1.6.4l2.7-2.6 4.7 3.4c.6.4 1.5.1 1.7-.7l2.9-14.6c.2-.9-.7-1.9-1.7-1.6zM9.2 14.3l8.6-5.4-6.9 6.6-.4 3-1.3-4.2z" fill="currentColor" />,
-    },
-  ]
-  return (
-    <div className="tv-social-row" aria-label="Social links">
-      {icons.map((ic) => (
-        <a key={ic.label} href="#footer" aria-label={ic.label}>
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-            {ic.path}
-          </svg>
-        </a>
-      ))}
-    </div>
   )
 }
 
@@ -931,6 +633,7 @@ type PageId =
   | 'ideas'
   | 'brokers'
   | 'chart'
+  | 'instrument'
   | 'news'
   | 'calendar'
   | 'knowledge-base'
@@ -970,7 +673,7 @@ type PageId =
   | 'accessibility'
 
 const PAGE_IDS: PageId[] = [
-  'ideas', 'brokers', 'chart', 'news', 'calendar', 'knowledge-base',
+  'ideas', 'brokers', 'chart', 'instrument', 'news', 'calendar', 'knowledge-base',
   'screener', 'heatmap', 'inflation-map', 'yield-curves', 'forex-cross-rates',
   'portfolios', 'options', 'features', 'whats-new', 'data-coverage',
   'the-leap', 'scripts', 'marketplace', 'social-network', 'wall-of-love',
@@ -982,12 +685,26 @@ const PAGE_IDS: PageId[] = [
 
 function pageFromHash(hash: string): PageId {
   const clean = hash.replace(/^#\//, '')
+  if (clean.startsWith('instrument/')) return 'instrument'
   if (PAGE_IDS.includes(clean as PageId)) return clean as PageId
   return 'home'
 }
 
+function instrumentSymbolFromHash(hash: string): string | null {
+  const clean = hash.replace(/^#\//, '')
+  if (!clean.startsWith('instrument/')) return null
+  try {
+    const symbol = decodeURIComponent(clean.slice('instrument/'.length)).trim()
+    return symbol ? symbol.toUpperCase() : null
+  } catch {
+    return null
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState<PageId>(() => pageFromHash(window.location.hash))
+  const [chartSymbol, setChartSymbol] = useState('PLTR')
+  const [profileSymbol, setProfileSymbol] = useState(() => instrumentSymbolFromHash(window.location.hash) ?? 'PLTR')
   const [selectedIndexCode, setSelectedIndexCode] = useState<string>('SPX')
   const [ideaTab, setIdeaTab] = useState<'editors' | 'popular'>('editors')
   const [indicatorTab, setIndicatorTab] = useState<'editors' | 'popular'>('editors')
@@ -996,7 +713,17 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [openNav, setOpenNav] = useState<string | null>(null)
   const [openUtility, setOpenUtility] = useState<'lang' | 'account' | null>(null)
-  const [language, setLanguage] = useState(LANGUAGES[0])
+  const [language, setLanguage] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('valhalla-language')
+      return LANGUAGES.find((item) => item.label === saved) ?? LANGUAGES[0]
+    } catch {
+      return LANGUAGES[0]
+    }
+  })
+  useEffect(() => {
+    try { window.localStorage.setItem('valhalla-language', language.label) } catch { /* Storage may be unavailable. */ }
+  }, [language])
   const [scrolled, setScrolled] = useState(false)
   const [showSectionNav, setShowSectionNav] = useState(false)
   const [activeSection, setActiveSection] = useState('stocks')
@@ -1044,6 +771,8 @@ export default function App() {
       }
       setPricingOpen(false)
       setPage(pageFromHash(hash))
+      const instrumentSymbol = instrumentSymbolFromHash(hash)
+      if (instrumentSymbol) setProfileSymbol(instrumentSymbol)
       if (hash.startsWith('#/')) {
         setSignupOpen(false)
         setAuthMotionPaused(false)
@@ -1418,9 +1147,36 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }
 
+  function openChartForSymbol(symbol: string) {
+    setChartSymbol(symbol)
+    navigateToPage('chart')
+  }
+
+  function openInstrumentProfile(symbol: string) {
+    const normalized = symbol.trim().toUpperCase()
+    if (!normalized) return
+    closeNav()
+    setOpenUtility(null)
+    setSearchOpen(false)
+    setMenuOpen(false)
+    setActiveIdea(null)
+    setPricingOpen(false)
+    setSignupOpen(false)
+    setProfileSymbol(normalized)
+    setPage('instrument')
+    const hash = `#/instrument/${encodeURIComponent(normalized)}`
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash)
+    window.scrollTo({ top: 0 })
+  }
+
   function navigateHash(hash: string) {
     if (hash === '#pricing') {
       openPricing()
+      return
+    }
+    const instrumentSymbol = instrumentSymbolFromHash(hash)
+    if (instrumentSymbol) {
+      openInstrumentProfile(instrumentSymbol)
       return
     }
     const clean = hash.replace(/^#\//, '')
@@ -1440,6 +1196,12 @@ export default function App() {
     if (!href.startsWith('#')) return
     if (href.startsWith('#/')) {
       const candidate = href.slice(2)
+      const instrumentSymbol = instrumentSymbolFromHash(href)
+      if (instrumentSymbol) {
+        e.preventDefault()
+        openInstrumentProfile(instrumentSymbol)
+        return
+      }
       if (PAGE_IDS.includes(candidate as PageId)) {
         e.preventDefault()
         navigateToPage(candidate as PageId)
@@ -1483,228 +1245,28 @@ export default function App() {
       {/* Top Navigation Bar sitting cleanly inside top of hero */}
       {page !== 'chart' && (
       <>
-      <header className={`tv-header ${scrolled ? 'is-scrolled' : ''} ${pricingOpen ? 'is-pricing-open' : ''} ${page !== 'home' ? 'is-subpage' : ''}`}>
-        <div className="tv-header-inner">
-          <ValhallaLogo light onClick={pricingOpen ? closePricing : undefined} />
-
-          <button
-            type="button"
-            className="tv-search-pill"
-            onClick={openSearchModal}
-            aria-label="Search markets (Ctrl+K)"
-          >
-            <Search size={15} />
-            <span>Search</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-
-          <nav ref={navRef} className={`tv-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-            <ul className="tv-nav-list">
-              {NAV_ITEMS.map((item) => {
-                const isOpen = openNav === item.id
-                return (
-                  <li
-                    key={item.id}
-                    className={`tv-nav-item ${isOpen ? 'is-open' : ''}`}
-                    onMouseEnter={() => handleNavHover(item.id)}
-                    onMouseLeave={() => handleNavHover(null)}
-                  >
-                    <a
-                      href={item.href}
-                      aria-haspopup="true"
-                      aria-expanded={isOpen}
-                      onClick={(e) => {
-                        e.preventDefault()
-                        if (pricingOpen) closePricing()
-                        toggleNavItem(item.id)
-                      }}
-                    >
-                      {item.label}
-                      <span
-                        className="tv-nav-chevron"
-                        role="button"
-                        tabIndex={0}
-                        aria-haspopup="true"
-                        aria-expanded={isOpen}
-                        aria-label={`${item.label} menu`}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          toggleNavItem(item.id)
-                        }}
-                        onKeyDown={(e) => handleChevronKeyDown(e, item.id)}
-                      >
-                        <ChevronDown size={15} aria-hidden="true" />
-                      </span>
-                    </a>
-                    <div className="tv-nav-menu" role="menu" aria-label={`${item.label} menu`}>
-                      {item.sections.map((section, sectionIndex) => (
-                        <div className="tv-nav-menu-group" key={section.title ?? `group-${sectionIndex}`}>
-                          {section.title && (
-                            <div className="tv-nav-menu-title">{section.title}</div>
-                          )}
-                          {section.links.map((link) => {
-                            const Icon = link.icon
-                            return (
-                              <div className="tv-nav-menu-row" key={link.label}>
-                                <a
-                                  className="tv-nav-menu-item"
-                                  href={link.href}
-                                  role="menuitem"
-                                  onClick={(e) => {
-                                    if (link.href === '#pricing') {
-                                      e.preventDefault()
-                                      openPricing()
-                                      return
-                                    }
-                                    closeNav()
-                                    if (pricingOpen) closePricing()
-                                  }}
-                                >
-                                  <span className="tv-nav-menu-item-icon" aria-hidden="true">
-                                    <Icon size={24} strokeWidth={1.6} />
-                                  </span>
-                                  <span className="tv-nav-menu-item-info">
-                                    <span className="tv-nav-menu-item-label">{link.label}</span>
-                                    {link.description && (
-                                      <span className="tv-nav-menu-item-desc">{link.description}</span>
-                                    )}
-                                  </span>
-                                </a>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </nav>
-
-          <div className="tv-header-actions" ref={utilitiesRef}>
-            <div className="tv-lang-wrap">
-              <button
-                type="button"
-                className={`tv-icon-btn tv-locale ${openUtility === 'lang' ? 'is-open' : ''}`}
-                aria-label={`Language: ${language.label}`}
-                aria-haspopup="true"
-                aria-expanded={openUtility === 'lang'}
-                onClick={() => toggleUtility('lang')}
-              >
-                <Globe size={16} />
-                <span>{language.code}</span>
-              </button>
-              <div
-                className={`tv-popover tv-lang-menu ${openUtility === 'lang' ? 'is-open' : ''}`}
-                role="menu"
-                aria-label="Language menu"
-              >
-                {LANGUAGES.map((lang) => {
-                  const selected = lang.label === language.label
-                  return (
-                    <button
-                      key={lang.label}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      className={`tv-lang-item ${selected ? 'is-selected' : ''}`}
-                      onClick={() => {
-                        setLanguage(lang)
-                        setOpenUtility(null)
-                      }}
-                    >
-                      {lang.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-            <div className="tv-account-wrap">
-              <button
-                type="button"
-                className={`tv-icon-btn ${openUtility === 'account' ? 'is-open' : ''}`}
-                onClick={() => toggleUtility('account')}
-                aria-label="Account"
-                aria-haspopup="true"
-                aria-expanded={openUtility === 'account'}
-              >
-                <UserRound size={18} />
-              </button>
-              <div
-                className={`tv-popover tv-account-menu ${openUtility === 'account' ? 'is-open' : ''}`}
-                role="menu"
-                aria-label="Account menu"
-              >
-                <div className="tv-account-content">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="tv-account-item is-accent"
-                    onClick={() => {
-                      openAuth('login')
-                    }}
-                  >
-                    <span className="tv-account-icon" aria-hidden="true">
-                      <LogIn size={18} />
-                    </span>
-                    <span>Log in</span>
-                  </button>
-                  <div className="tv-account-sep" role="separator" aria-hidden="true" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="tv-account-item"
-                    onClick={openPricing}
-                  >
-                    Pricing &amp; plans
-                  </button>
-                  <a href="#/knowledge-base" role="menuitem" className="tv-account-item" onClick={closeNav}>
-                    Help
-                  </a>
-                  <a href="#/whats-new" role="menuitem" className="tv-account-item" onClick={closeNav}>
-                    What&apos;s new
-                  </a>
-                  <div className="tv-account-sep" role="separator" aria-hidden="true" />
-                  <div
-                    role="menuitemcheckbox"
-                    aria-checked="true"
-                    aria-disabled="true"
-                    className="tv-account-item tv-account-theme"
-                  >
-                    <span>Dark theme</span>
-                    <span className="tv-switch is-checked" aria-hidden="true">
-                      <span className="tv-switch-thumb" />
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="tv-header-cta"
-              onClick={handleHeaderGetStarted}
-            >
-              Get started
-            </button>
-            <button
-              type="button"
-              className="tv-mobile-toggle"
-              onClick={() => {
-                setMenuOpen(!menuOpen)
-                setOpenNav(null)
-                setOpenUtility(null)
-              }}
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              aria-haspopup="true"
-              aria-expanded={menuOpen}
-            >
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-          </div>
-        </div>
-      </header>
+      <SiteHeader scrolled={scrolled}
+        pricingOpen={pricingOpen}
+        menuOpen={menuOpen}
+        openNav={openNav}
+        openUtility={openUtility}
+        language={language}
+        navRef={navRef}
+        utilitiesRef={utilitiesRef}
+        openSearchModal={openSearchModal}
+        handleNavHover={handleNavHover}
+        closePricing={closePricing}
+        toggleNavItem={toggleNavItem}
+        handleChevronKeyDown={handleChevronKeyDown}
+        closeNav={closeNav}
+        openPricing={openPricing}
+        toggleUtility={toggleUtility}
+        setLanguage={setLanguage}
+        setOpenUtility={setOpenUtility}
+        openAuth={openAuth}
+        handleHeaderGetStarted={handleHeaderGetStarted}
+        setMenuOpen={setMenuOpen}
+        setOpenNav={setOpenNav} />
 
       <nav className={`tv-section-nav ${showSectionNav && page === 'home' ? 'is-visible' : ''}`} aria-label="Page sections">
         {SECTION_LINKS.map((link) => (
@@ -1729,9 +1291,19 @@ export default function App() {
       )}
       {page === 'chart' && (
         <ChartPage
+          terminalMode
+          initialSymbol={chartSymbol}
+          onOpenScreenerTable={() => navigateToPage('screener')}
           onNavigateHome={() => navigateToPage('home')}
           onOpenAuth={() => openAuth()}
           onOpenPricing={() => openPricing()}
+        />
+      )}
+      {page === 'instrument' && (
+        <InstrumentProfilePage
+          symbol={profileSymbol}
+          onOpenChart={openChartForSymbol}
+          onNavigate={navigateHash}
         />
       )}
       {page === 'news' && <NewsPage />}
@@ -1740,13 +1312,14 @@ export default function App() {
       {page === 'screener' && (
         <ScreenerPage
           onOpenHeatmap={() => navigateToPage('heatmap')}
-          onOpenChart={() => navigateToPage('chart')}
+          onOpenChart={openChartForSymbol}
+          onOpenInstrument={openInstrumentProfile}
         />
       )}
       {page === 'heatmap' && (
         <HeatmapPage
           onOpenScreener={() => navigateToPage('screener')}
-          onOpenChart={() => navigateToPage('chart')}
+          onOpenInstrument={openInstrumentProfile}
         />
       )}
       {page === 'inflation-map' && <InflationMapPage />}
@@ -1766,7 +1339,7 @@ export default function App() {
       {page === 'marketplace' && <ScriptsPage initialTab="marketplace" onOpenChart={() => navigateToPage('chart')} />}
       {page === 'social-network' && <SocialNetworkPage onNavigate={navigateHash} />}
       {page === 'wall-of-love' && <WallOfLovePage />}
-      {page === 'markets' && <MarketsPage initialSection="indices" onNavigate={navigateHash} />}
+      {page === 'markets' && <MarketsPage initialSection="indices" world onNavigate={navigateHash} />}
       {page === 'markets/indices' && <MarketsPage initialSection="indices" onNavigate={navigateHash} />}
       {page === 'markets/stocks' && <MarketsPage initialSection="stocks" onNavigate={navigateHash} />}
       {page === 'markets/crypto' && <MarketsPage initialSection="crypto" onNavigate={navigateHash} />}
@@ -1824,8 +1397,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* Rounded-Top Pure White Market Board */}
-        <div className="tv-sheet">
+        <div className="tv-sheet landing-workspace">
           <div className="tv-container">
             {/* Market summary */}
             <section id="market-summary" className="tv-section tv-section-first tv-market-section">
@@ -2566,75 +2138,7 @@ export default function App() {
       </main>
       )}
 
-      {/* Editorial Multi-Column Footer with Rocket Plume Backdrop */}
-      {page !== 'chart' && (
-      <footer id="footer" className="tv-footer">
-        <img
-          src={footerRocketImg}
-          alt=""
-          aria-hidden="true"
-          className="tv-footer-rocket"
-        />
-        <div className="tv-container tv-footer-inner">
-          <div className="tv-footer-grid">
-            <div className="tv-footer-brand-col">
-              <div className="tv-footer-brand-top">
-                <ValhallaLogo light />
-                <span className="tv-footer-made">MADE BY HUMANS <i>♥</i></span>
-              </div>
-              <SocialIcons />
-              <button type="button" className="tv-lang-pill">
-                <Globe size={14} /> English <ChevronDown size={13} />
-              </button>
-              <p className="tv-footer-disclaimer">
-                Select market data provided by <a href="#footer">ICE Data Services</a>. Select reference data provided by FactSet. Copyright © 2026 FactSet Research Systems Inc. Copyright © 2026, American Bankers Association. CUSIP Database provided by FactSet Research Systems Inc. All rights reserved. SEC filings and other documents provided by <a href="#footer">Quartr</a>. © 2026 Valhalla Markets, Inc.
-              </p>
-              <div className="tv-footer-soc">
-                <span>SOC 2</span> SOC 2 Compliant
-              </div>
-            </div>
-
-            {FOOTER_COLUMNS.map((groups, columnIndex) => (
-              <div key={groups[0]?.heading ?? `footer-column-${columnIndex}`} className="tv-footer-col">
-                {groups.map((group) => (
-                  <section key={group.heading} className="tv-footer-group">
-                    <h4>{group.heading}</h4>
-                    <ul>
-                      {group.links.map((link) => {
-                        const route = group.heading === 'Screeners'
-                          ? '#/screener'
-                          : group.heading === 'Heatmaps'
-                            ? '#/heatmap'
-                            : FOOTER_ROUTES[link] ?? '#top'
-                        return (
-                          <li key={link}>
-                            {link === 'Pricing' ? (
-                              <a
-                                href="#pricing"
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  openPricing()
-                                }}
-                              >
-                                {link}
-                              </a>
-                            ) : (
-                              <a href={route}>{link}</a>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            ))}
-          </div>
-
-          <div className="tv-footer-wordmark" aria-hidden="true">STAY CURIOUS / MOVE WITH PURPOSE.</div>
-        </div>
-      </footer>
-      )}
+      {page !== 'chart' && <SiteFooter key={page} variant={page === 'home' ? 'full' : 'compact'} onOpenPricing={openPricing} />}
 
       {/* Search Overlay (Ctrl+K) */}
       {searchOpen && (
@@ -2720,7 +2224,7 @@ export default function App() {
                       if (MAJOR_INDICES.some((m) => m.code === res.symbol)) {
                         setSelectedIndexCode(res.symbol)
                       }
-                      closeSearch()
+                      openInstrumentProfile(res.symbol)
                     }}
                   >
                     <span className="tv-search-row-logo" style={{ background: res.badgeBg }}>
@@ -3174,24 +2678,13 @@ export default function App() {
               )}
             </div>
 
-            <footer className="tv-authpage-foot">
-              <p>
-                {authMode === 'signup' ? 'Already have an account?' : 'New to Valhalla?'}{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode((mode) => (mode === 'signup' ? 'login' : 'signup'))
-                    setAuthStep('methods')
-                    setMoreOptions(false)
-                    setAuthFeedback('')
-                    setPassword('')
-                  }}
-                >
-                  {authMode === 'signup' ? 'Log in' : 'Sign up'}
-                </button>
-              </p>
-              <span className="tv-authpage-demo">Frontend preview · No account data is sent</span>
-            </footer>
+            <AccountActions mode={authMode} onToggle={() => {
+              setAuthMode((mode) => (mode === 'signup' ? 'login' : 'signup'))
+              setAuthStep('methods')
+              setMoreOptions(false)
+              setAuthFeedback('')
+              setPassword('')
+            }} />
           </main>
         </div>
       )}

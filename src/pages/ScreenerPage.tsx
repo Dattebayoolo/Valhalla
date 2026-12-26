@@ -1,14 +1,27 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
   ChevronDown,
-  LayoutGrid,
+  ChevronUp,
+  ChevronsUp,
+  Expand,
+  ExternalLink,
   Minus,
+  MoreHorizontal,
+  Plus,
+  Redo2,
+  RotateCw,
   Search,
+  Settings,
+  Sparkles,
+  Table2,
+  Undo2,
   X,
 } from 'lucide-react'
+import { FlagCircle } from '../components/FlagCircle'
+import { StockLogo } from '../components/StockLogo'
+import { fetchMarketQuotes, type MarketQuote } from '../services/marketApi'
 import {
   SCREENER_PRESETS,
   SCREENER_STOCKS,
@@ -16,11 +29,10 @@ import {
   type ScreenerPresetId,
   type ScreenerStock,
 } from '../data/terminalData'
-import heroEarthImg from '../assets/hero-earth.jpg'
-import './screenerHeatmap.css'
-import './morePages.css'
+import './screenerRef.css'
 
-type ViewTab = 'overview' | 'performance' | 'valuation' | 'profitability' | 'technicals' | 'dividends'
+type ViewTab = 'overview' | 'performance' | 'valuation' | 'profitability' | 'technicals' | 'dividends' | 'extended' | 'forecasts' | 'income'
+type PresetId = ScreenerPresetId | 'net-income' | 'cash' | 'new-high' | 'capital' | 'small-cap'
 type IndexFilter = 'ALL' | 'SPX' | 'NDX' | 'DOW'
 type RatingFilter = 'ALL' | AnalystRating
 
@@ -33,51 +45,60 @@ type ColumnDef = {
 }
 
 function fmtSignedPct(v: number | null) {
-  if (v === null) return <span className="scr-muted">—</span>
-  const cls = v > 0 ? 'is-up' : v < 0 ? 'is-dn' : 'scr-muted'
+  if (v === null) return <span className="scr-ref-muted">—</span>
+  const cls = v > 0 ? 'scr-ref-up' : v < 0 ? 'scr-ref-dn' : 'scr-ref-muted'
   const sign = v > 0 ? '+' : v < 0 ? '−' : ''
   return <span className={cls}>{sign}{Math.abs(v).toFixed(2)}%</span>
 }
 
-function fmtCap(b: number) {
-  if (b >= 1000) return `${(b / 1000).toFixed(2)} T`
-  return `${b.toFixed(0)} B`
+function fmtCapWithUnit(b: number) {
+  if (b >= 1000) {
+    return (
+      <>
+        {(b / 1000).toFixed(2).replace(/0$/, '').replace(/\.$/, '')} T<span className="scr-ref-unit">USD</span>
+      </>
+    )
+  }
+  return (
+    <>
+      {b.toFixed(0)}<span className="scr-ref-unit">B USD</span>
+    </>
+  )
 }
 
 function fmtNum(v: number | null, suffix = '', decimals = 2) {
-  if (v === null) return <span className="scr-muted">—</span>
+  if (v === null) return <span className="scr-ref-muted">—</span>
   return <span>{v.toFixed(decimals)}{suffix}</span>
 }
 
 function RatingBadge({ rating }: { rating: AnalystRating }) {
   if (rating === 'Strong buy') {
     return (
-      <span className="scr-rating is-strong-buy">
-        <ArrowUp size={12} strokeWidth={2.5} aria-hidden="true" />
-        <ArrowUp size={12} strokeWidth={2.5} className="scr-rating-dup" aria-hidden="true" />
+      <span className="scr-ref-rating is-strong-buy">
+        <ChevronsUp size={14} strokeWidth={2.4} aria-hidden="true" />
         <span>Strong buy</span>
       </span>
     )
   }
   if (rating === 'Buy') {
     return (
-      <span className="scr-rating is-buy">
-        <ArrowUp size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span className="scr-ref-rating is-buy">
+        <ChevronUp size={14} strokeWidth={2.5} aria-hidden="true" />
         <span>Buy</span>
       </span>
     )
   }
   if (rating === 'Sell') {
     return (
-      <span className="scr-rating is-sell">
-        <ArrowDown size={12} strokeWidth={2.4} aria-hidden="true" />
+      <span className="scr-ref-rating is-sell">
+        <ArrowDown size={13} strokeWidth={2.4} aria-hidden="true" />
         <span>Sell</span>
       </span>
     )
   }
   return (
-    <span className="scr-rating is-neutral">
-      <Minus size={12} strokeWidth={2.2} aria-hidden="true" />
+    <span className="scr-ref-rating is-neutral">
+      <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
       <span>Neutral</span>
     </span>
   )
@@ -86,28 +107,65 @@ function RatingBadge({ rating }: { rating: AnalystRating }) {
 const VIEW_TABS: { id: ViewTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'performance', label: 'Performance' },
-  { id: 'valuation', label: 'Valuation' },
-  { id: 'profitability', label: 'Profitability' },
   { id: 'technicals', label: 'Technicals' },
+  { id: 'extended', label: 'Extended hours' },
+  { id: 'forecasts', label: 'Forecasts' },
+  { id: 'valuation', label: 'Valuation' },
   { id: 'dividends', label: 'Dividends' },
+  { id: 'profitability', label: 'Profitability' },
+  { id: 'income', label: 'Income statement' },
+]
+
+const PRIMARY_PRESETS: { id: PresetId; label: string; short?: string }[] = [
+  { id: 'all', label: 'All stocks' },
+  { id: 'most-cap', label: 'Most capitalized' },
+  { id: 'net-income', label: 'Highest net income' },
+  { id: 'cash', label: 'Highest cash' },
+  { id: 'new-high', label: 'Close to new-high and undervalued', short: 'Close to new-high and undervalu...' },
+  { id: 'high-growth', label: 'Healthy growth technology stocks' },
+  { id: 'capital', label: 'High capital efficiency stocks' },
+  { id: 'small-cap', label: 'Strong performance small caps' },
 ]
 
 const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
+  extended: [
+    { key: 'price', label: 'Last price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'chg1d', label: 'Regular session', render: (s) => fmtSignedPct(s.chg1d) },
+    { key: 'volumeM', label: 'Volume', render: (s) => <>{s.volumeM.toFixed(2)} M</> },
+  ],
+  forecasts: [
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'targetPrice', label: 'Avg target', render: (s) => <>{s.targetPrice.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'analystRating', label: 'Upside', render: (s) => fmtSignedPct((s.targetPrice - s.price) / s.price * 100) },
+    { key: 'analystRating', label: 'Analyst rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
+  ],
+  income: [
+    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
+    { key: 'eps', label: 'EPS dil', sub: 'TTM', render: (s) => fmtNum(s.eps) },
+    { key: 'epsGrowth', label: 'EPS dil growth', sub: 'TTM YoY', render: (s) => fmtSignedPct(s.epsGrowth) },
+    { key: 'grossMargin', label: 'Gross margin', render: (s) => fmtNum(s.grossMargin, '%', 1) },
+    { key: 'netMargin', label: 'Net margin', render: (s) => fmtNum(s.netMargin, '%', 1) },
+  ],
   overview: [
-    { key: 'price', label: 'Price', render: (s) => <span>${s.price.toFixed(2)}</span> },
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
     { key: 'chg1d', label: 'Chg %', render: (s) => fmtSignedPct(s.chg1d) },
-    { key: 'volumeM', label: 'Vol', render: (s) => <span>{s.volumeM.toFixed(2)} M</span> },
-    { key: 'relVol', label: 'Rel vol', render: (s) => <span>{s.relVol.toFixed(2)}</span> },
-    { key: 'mktCapB', label: 'Mkt cap', render: (s) => <span>{fmtCap(s.mktCapB)}</span> },
+    { key: 'volumeM', label: 'Vol', render: (s) => <>{s.volumeM.toFixed(2)} M</> },
+    { key: 'relVol', label: 'Rel vol', render: (s) => <>{s.relVol.toFixed(2)}</> },
+    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
     { key: 'pe', label: 'P/E', render: (s) => fmtNum(s.pe) },
-    { key: 'eps', label: 'EPS dil', sub: 'TTM', render: (s) => (s.eps === null ? <span className="scr-muted">—</span> : <span>${s.eps.toFixed(2)}</span>) },
-    { key: 'epsGrowth', label: 'EPS growth', sub: 'YoY', render: (s) => fmtSignedPct(s.epsGrowth) },
-    { key: 'divYield', label: 'Div yield', sub: 'TTM', render: (s) => <span>{s.divYield.toFixed(2)}%</span> },
-    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-sector-cell">{s.sector}</span> },
+    {
+      key: 'eps',
+      label: 'EPS dil',
+      sub: 'TTM',
+      render: (s) => (s.eps === null ? <span className="scr-ref-muted">—</span> : <>{s.eps.toFixed(2)}<span className="scr-ref-unit">USD</span></>),
+    },
+    { key: 'epsGrowth', label: 'EPS dil growth', sub: 'TTM YoY', render: (s) => fmtSignedPct(s.epsGrowth) },
+    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => <>{s.divYield.toFixed(2)}%</> },
+    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
     { key: 'analystRating', label: 'Analyst rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   performance: [
-    { key: 'price', label: 'Price', render: (s) => <span>${s.price.toFixed(2)}</span> },
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
     { key: 'chg1d', label: '1D %', render: (s) => fmtSignedPct(s.chg1d) },
     { key: 'chg1w', label: '1W %', render: (s) => fmtSignedPct(s.chg1w) },
     { key: 'chg1m', label: '1M %', render: (s) => fmtSignedPct(s.chg1m) },
@@ -118,75 +176,130 @@ const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
     { key: 'analystRating', label: 'Analyst rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   valuation: [
-    { key: 'mktCapB', label: 'Mkt cap', render: (s) => <span>{fmtCap(s.mktCapB)}</span> },
-    { key: 'price', label: 'Price', render: (s) => <span>${s.price.toFixed(2)}</span> },
+    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
     { key: 'pe', label: 'P/E', sub: 'TTM', render: (s) => fmtNum(s.pe) },
     { key: 'pb', label: 'P/B', render: (s) => fmtNum(s.pb) },
     { key: 'ps', label: 'P/S', render: (s) => fmtNum(s.ps) },
-    { key: 'targetPrice', label: 'Avg target', render: (s) => <span>${s.targetPrice.toFixed(0)}</span> },
+    { key: 'targetPrice', label: 'Avg target', render: (s) => <>{s.targetPrice.toFixed(0)}<span className="scr-ref-unit">USD</span></> },
     { key: 'analystRating', label: 'Upside', render: (s) => fmtSignedPct(((s.targetPrice - s.price) / s.price) * 100) },
-    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-sector-cell">{s.sector}</span> },
+    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
   ],
   profitability: [
-    { key: 'mktCapB', label: 'Mkt cap', render: (s) => <span>{fmtCap(s.mktCapB)}</span> },
+    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
     { key: 'grossMargin', label: 'Gross margin', render: (s) => fmtNum(s.grossMargin, '%', 1) },
     { key: 'netMargin', label: 'Net margin', render: (s) => fmtNum(s.netMargin, '%', 1) },
     { key: 'roe', label: 'ROE', render: (s) => fmtNum(s.roe, '%', 1) },
-    { key: 'eps', label: 'EPS dil', render: (s) => (s.eps === null ? <span className="scr-muted">—</span> : <span>${s.eps.toFixed(2)}</span>) },
+    { key: 'eps', label: 'EPS dil', render: (s) => (s.eps === null ? <span className="scr-ref-muted">—</span> : <>{s.eps.toFixed(2)}<span className="scr-ref-unit">USD</span></>) },
     { key: 'epsGrowth', label: 'EPS growth', render: (s) => fmtSignedPct(s.epsGrowth) },
-    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-sector-cell">{s.sector}</span> },
+    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
   ],
   technicals: [
-    { key: 'price', label: 'Price', render: (s) => <span>${s.price.toFixed(2)}</span> },
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
     { key: 'chg1d', label: 'Chg %', render: (s) => fmtSignedPct(s.chg1d) },
-    {
-      key: 'rsi14',
-      label: 'RSI (14)',
-      render: (s) => (
-        <span className={s.rsi14 >= 65 ? 'is-dn' : s.rsi14 <= 40 ? 'is-up' : ''}>
-          {s.rsi14.toFixed(1)}
-        </span>
-      ),
-    },
-    { key: 'beta', label: 'Beta (1Y)', render: (s) => <span>{s.beta.toFixed(2)}</span> },
-    { key: 'relVol', label: 'Rel vol', render: (s) => <span>{s.relVol.toFixed(2)}</span> },
+    { key: 'rsi14', label: 'RSI (14)', render: (s) => <span className={s.rsi14 >= 65 ? 'scr-ref-dn' : s.rsi14 <= 40 ? 'scr-ref-up' : ''}>{s.rsi14.toFixed(1)}</span> },
+    { key: 'beta', label: 'Beta (1Y)', render: (s) => <>{s.beta.toFixed(2)}</> },
+    { key: 'relVol', label: 'Rel vol', render: (s) => <>{s.relVol.toFixed(2)}</> },
     { key: 'high52wDist', label: 'vs 52W High', render: (s) => fmtSignedPct(s.high52wDist) },
     { key: 'analystRating', label: 'Rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   dividends: [
-    { key: 'price', label: 'Price', render: (s) => <span>${s.price.toFixed(2)}</span> },
-    { key: 'divYield', label: 'Div yield', sub: 'TTM', render: (s) => <span>{s.divYield.toFixed(2)}%</span> },
+    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => <>{s.divYield.toFixed(2)}%</> },
     { key: 'pe', label: 'P/E', render: (s) => fmtNum(s.pe) },
     { key: 'netMargin', label: 'Net margin', render: (s) => fmtNum(s.netMargin, '%', 1) },
-    { key: 'mktCapB', label: 'Mkt cap', render: (s) => <span>{fmtCap(s.mktCapB)}</span> },
-    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-sector-cell">{s.sector}</span> },
+    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
+    { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
   ],
 }
 
 export function ScreenerPage({
   onOpenHeatmap,
   onOpenChart,
+  onOpenInstrument,
 }: {
   onOpenHeatmap: () => void
   onOpenChart: (symbol: string) => void
+  onOpenInstrument: (symbol: string) => void
 }) {
-  const [preset, setPreset] = useState<ScreenerPresetId>('all')
+  const [preset, setPreset] = useState<PresetId>('all')
   const [view, setView] = useState<ViewTab>('overview')
   const [query, setQuery] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
+  const [showColumns, setShowColumns] = useState(false)
+  const [hiddenColumns, setHiddenColumns] = useState<Set<keyof ScreenerStock>>(new Set())
+  const searchRef = useRef<HTMLInputElement>(null)
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('ALL')
   const [sectorFilter, setSectorFilter] = useState<string>('ALL')
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('ALL')
   const [sortKey, setSortKey] = useState<keyof ScreenerStock>('mktCapB')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [refreshTick, setRefreshTick] = useState(180)
+  const [spinning, setSpinning] = useState(false)
+  const [quoteRefresh, setQuoteRefresh] = useState(0)
+  const [quoteStatus, setQuoteStatus] = useState<'loading' | 'live' | 'unavailable'>('loading')
+  const [quotesBySymbol, setQuotesBySymbol] = useState<Record<string, MarketQuote>>({})
+
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setRefreshTick((n) => {
+        if (n <= 1) {
+          setQuoteRefresh((refresh) => refresh + 1)
+          return 180
+        }
+        return n - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setQuoteStatus('loading')
+    const firstLoad = window.setTimeout(() => {
+      fetchMarketQuotes(SCREENER_STOCKS.map((stock) => stock.symbol), controller.signal)
+        .then((quotes) => {
+          setQuotesBySymbol(Object.fromEntries(quotes.map((quote) => [quote.symbol, quote])))
+          setQuoteStatus(quotes.length ? 'live' : 'unavailable')
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setQuoteStatus('unavailable')
+        })
+    }, 0)
+    return () => {
+      controller.abort()
+      window.clearTimeout(firstLoad)
+    }
+  }, [quoteRefresh])
+
+  useEffect(() => {
+    if (showSearch) searchRef.current?.focus()
+  }, [showSearch])
 
   const sectors = useMemo(
     () => Array.from(new Set(SCREENER_STOCKS.map((s) => s.sector))).sort(),
     [],
   )
 
+  const liveStocks = useMemo(() => SCREENER_STOCKS.map((stock) => {
+    const quote = quotesBySymbol[stock.symbol]
+    if (!quote) return stock
+    const price = quote.price ?? stock.price
+    const chg1d = quote.price !== null && quote.previousClose !== null && quote.previousClose > 0
+      ? ((quote.price - quote.previousClose) / quote.previousClose) * 100
+      : stock.chg1d
+    return {
+      ...stock,
+      price,
+      chg1d,
+      volumeM: quote.volume !== null ? quote.volume / 1_000_000 : stock.volumeM,
+    }
+  }), [quotesBySymbol])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const rows = SCREENER_STOCKS.filter((s) => {
+    const rows = liveStocks.filter((s) => {
       if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !s.sector.toLowerCase().includes(q)) {
         return false
       }
@@ -197,6 +310,16 @@ export function ScreenerPage({
       switch (preset) {
         case 'most-cap':
           return s.mktCapB >= 500
+        case 'net-income':
+          return (s.eps ?? 0) * s.mktCapB / s.price >= 20
+        case 'cash':
+          return false
+        case 'new-high':
+          return s.high52wDist >= -5 && s.pe !== null && s.pe <= 25
+        case 'capital':
+          return (s.roe ?? 0) >= 25
+        case 'small-cap':
+          return s.mktCapB < 10 && s.chg1y > 10
         case 'high-growth':
           return (s.sector.includes('tech') || s.sector.includes('Technology')) && (s.epsGrowth ?? 0) >= 20
         case 'strong-buy':
@@ -222,10 +345,10 @@ export function ScreenerPage({
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * mult
       return String(av).localeCompare(String(bv)) * mult
     })
-  }, [query, indexFilter, sectorFilter, ratingFilter, preset, sortKey, sortDir])
+  }, [liveStocks, query, indexFilter, sectorFilter, ratingFilter, preset, sortKey, sortDir])
 
-  const columns = COLUMNS_BY_VIEW[view]
-  const activePresetLabel = SCREENER_PRESETS.find((p) => p.id === preset)?.label ?? 'All stocks'
+  const columns = COLUMNS_BY_VIEW[view].filter((col) => !hiddenColumns.has(col.key))
+  const activePresetLabel = PRIMARY_PRESETS.find((p) => p.id === preset)?.label ?? SCREENER_PRESETS.find((p) => p.id === preset)?.label ?? 'All stocks'
   const hasFilters = Boolean(query.trim()) || indexFilter !== 'ALL' || sectorFilter !== 'ALL' || ratingFilter !== 'ALL' || preset !== 'all'
 
   function handleSort(key: keyof ScreenerStock) {
@@ -245,195 +368,320 @@ export function ScreenerPage({
     setRatingFilter('ALL')
   }
 
+  function triggerRefresh() {
+    setSpinning(true)
+    setRefreshTick(180)
+    setQuoteRefresh((refresh) => refresh + 1)
+    window.setTimeout(() => setSpinning(false), 620)
+  }
+
   return (
-    <main id="main-content" className="scr-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <span>Stock Screener · {filtered.length} equities</span>
-          </div>
-          <h1>{activePresetLabel}.</h1>
-          <p className="lp-hero-sub">Filter US equities by valuation, profitability, dividends, technical ratings, and momentum.</p>
-          <div className="lp-hero-actions">
-            <button type="button" className="lp-cta-primary lp-cta-primary--sm" onClick={onOpenHeatmap}>
-              <LayoutGrid size={15} aria-hidden="true" />
-              <span>Open Bubble Heatmap</span>
+    <main id="main-content" className="scr-ref product-terminal">
+      <div className="scr-ref-inner">
+        {/* Row 1: Stock Screener breadcrumb & title */}
+        <h1 className="scr-ref-page-title">Stock Screener</h1>
+        <p className={`scr-ref-data-status is-${quoteStatus}`} aria-live="polite">
+          {quoteStatus === 'loading'
+            ? 'Loading Yahoo Finance quotes…'
+            : quoteStatus === 'live'
+              ? `Yahoo Finance quotes connected · ${Object.keys(quotesBySymbol).length} symbols live · fundamentals use sample data`
+              : 'Yahoo Finance unavailable · showing saved sample values'}
+        </p>
+
+        <div className="scr-ref-title-row">
+          <details className="scr-ref-title-menu">
+            <summary className="scr-ref-title-btn">
+              <h2>{activePresetLabel}</h2>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="scr-ref-menu">
+              {[...PRIMARY_PRESETS, ...SCREENER_PRESETS.filter((p) => !PRIMARY_PRESETS.some((q) => q.id === p.id))].map((p) => (
+                <button key={p.id} type="button" onClick={(e) => {
+                  setPreset(p.id)
+                  e.currentTarget.closest('details')?.removeAttribute('open')
+                }}>{p.label}</button>
+              ))}
+            </div>
+          </details>
+          <div className="scr-ref-title-actions">
+            <button type="button" className="scr-ref-icon-btn" disabled aria-label="Undo">
+              <Undo2 size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="scr-ref-icon-btn" disabled aria-label="Redo">
+              <Redo2 size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="scr-ref-icon-btn is-framed" aria-label="Screener settings" onClick={() => setShowFilters((f) => !f)}>
+              <Settings size={15} aria-hidden="true" />
             </button>
           </div>
         </div>
-      </section>
 
-      <div className="tv-container" style={{ paddingTop: 34 }}>
-
-        {/* Presets pill strip */}
-        <div className="scr-presets" role="tablist" aria-label="Screener presets">
-          {SCREENER_PRESETS.map((p) => (
+        {/* Row 2: Solid-white active / hairline inactive preset chips */}
+        <div className="scr-ref-presets" role="tablist" aria-label="Screener presets">
+          {PRIMARY_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               role="tab"
               aria-selected={preset === p.id}
-              className={preset === p.id ? 'is-active' : ''}
+              className={`scr-ref-preset ${preset === p.id ? 'is-active' : ''}`}
               onClick={() => setPreset(p.id)}
             >
-              {p.label}
+              <span className={p.short ? 'scr-ref-preset-short' : undefined}>{p.short ?? p.label}</span>
             </button>
           ))}
+          <details className="scr-ref-more">
+            <summary className="scr-ref-preset">More <ChevronDown size={14} /></summary>
+            <div className="scr-ref-menu">
+              {SCREENER_PRESETS.filter((p) => !PRIMARY_PRESETS.some((q) => q.id === p.id)).map((p) => (
+                <button key={p.id} type="button" onClick={(e) => { setPreset(p.id); e.currentTarget.closest('details')?.removeAttribute('open') }}>{p.label}</button>
+              ))}
+            </div>
+          </details>
         </div>
 
-        {/* Filter bar */}
-        <div className="scr-filters">
-          <div className="scr-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter symbol, company, sector…"
-              aria-label="Filter stocks"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Clear filter">
-                <X size={13} />
-              </button>
-            )}
-          </div>
+        {/* Row 3: AI / US / Sector / + Add filter toolbar */}
+        <div className="scr-ref-filters">
+          <button
+            type="button"
+            className="scr-ref-ai-btn"
+            onClick={() => { setPreset('strong-buy'); setShowFilters(true) }}
+            title="Highlight Strong buy candidates"
+          >
+            <Sparkles size={13} style={{ color: '#a5b4fc' }} aria-hidden="true" />
+            <span>AI</span>
+          </button>
 
-          <label className="scr-select">
+          <label className="scr-ref-dd">
+            <FlagCircle code="US" size={22} />
             <select
-              aria-label="Index universe"
+              aria-label="Market universe"
               value={indexFilter}
               onChange={(e) => setIndexFilter(e.target.value as IndexFilter)}
             >
-              <option value="ALL">US Market (All)</option>
-              <option value="SPX">S&amp;P 500</option>
-              <option value="NDX">Nasdaq 100</option>
-              <option value="DOW">Dow 30</option>
+              <option value="ALL">US</option>
+              <option value="SPX">US · S&amp;P 500</option>
+              <option value="NDX">US · Nasdaq 100</option>
+              <option value="DOW">US · Dow 30</option>
             </select>
-            <ChevronDown size={14} aria-hidden="true" />
+            <ChevronDown size={13} aria-hidden="true" />
           </label>
 
-          <label className="scr-select">
+          <label className="scr-ref-dd">
             <select
               aria-label="Sector filter"
               value={sectorFilter}
               onChange={(e) => setSectorFilter(e.target.value)}
             >
-              <option value="ALL">All sectors</option>
+              <option value="ALL">Watchlist</option>
               {sectors.map((sec) => (
                 <option key={sec} value={sec}>{sec}</option>
               ))}
             </select>
-            <ChevronDown size={14} aria-hidden="true" />
+            <ChevronDown size={13} aria-hidden="true" />
           </label>
 
-          <label className="scr-select">
-            <select
-              aria-label="Analyst rating filter"
-              value={ratingFilter}
-              onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
-            >
-              <option value="ALL">All ratings</option>
-              <option value="Strong buy">Strong buy</option>
-              <option value="Buy">Buy</option>
-              <option value="Neutral">Neutral</option>
-              <option value="Sell">Sell</option>
-            </select>
-            <ChevronDown size={14} aria-hidden="true" />
-          </label>
+          <span className="scr-ref-vdiv" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={`scr-ref-add-btn ${showFilters ? 'is-active' : ''}`}
+            onClick={() => setShowFilters((f) => !f)}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Add filter</span>
+          </button>
+
+          {(showFilters || showSearch) && (
+            <>
+              <div className="scr-ref-inline-search">
+                <Search size={13} style={{ color: '#8c8c96' }} aria-hidden="true" />
+                <input
+                  ref={searchRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Symbol or company..."
+                  aria-label="Filter symbol or company"
+                />
+                {(query || showSearch) && (
+                  <button type="button" style={{ border: 0, background: 'none', color: '#8c8c96', cursor: 'pointer', display: 'grid' }} onClick={() => { setQuery(''); setShowSearch(false) }} aria-label="Clear search">
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              <label className="scr-ref-dd">
+                <select
+                  aria-label="Analyst rating filter"
+                  value={ratingFilter}
+                  onChange={(e) => setRatingFilter(e.target.value as RatingFilter)}
+                >
+                  <option value="ALL">All ratings</option>
+                  <option value="Strong buy">Strong buy</option>
+                  <option value="Buy">Buy</option>
+                  <option value="Neutral">Neutral</option>
+                  <option value="Sell">Sell</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" />
+              </label>
+            </>
+          )}
 
           {hasFilters && (
-            <button type="button" className="scr-reset-btn" onClick={resetAll}>
+            <button type="button" className="scr-ref-add-btn" style={{ borderColor: 'transparent', color: '#7ea8ff' }} onClick={resetAll}>
               Reset
             </button>
           )}
+
+          <button type="button" className="scr-ref-icon-btn" aria-label="Open in Bubble Heatmap" title="Open Bubble Heatmap" onClick={onOpenHeatmap}>
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Column preset tabs */}
-        <div className="scr-view-bar">
-          <div className="scr-view-tabs" role="tablist" aria-label="Column presets">
-            {VIEW_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={view === t.id}
-                className={view === t.id ? 'is-active' : ''}
-                onClick={() => setView(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+        {/* Row 4: Table mode / Column view tabs / Refresh countdown / Maximize */}
+        <div className="scr-ref-viewbar">
+          <div className="scr-ref-viewbar-left">
+            <details className="scr-ref-title-menu">
+              <summary className="scr-ref-mode-btn">
+                <Table2 size={15} aria-hidden="true" />
+                <span>Table</span>
+                <ChevronDown size={12} aria-hidden="true" />
+              </summary>
+              <div className="scr-ref-menu">
+                <button type="button" onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>Table</button>
+                <button type="button" onClick={onOpenHeatmap}>Bubble heatmap</button>
+              </div>
+            </details>
+            <span className="scr-ref-vdiv" aria-hidden="true" />
+            <div className="scr-ref-tabs" role="tablist" aria-label="Column presets">
+              {VIEW_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === t.id}
+                  className={`scr-ref-tab ${view === t.id ? 'is-active' : ''}`}
+                  onClick={() => setView(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="scr-count">{filtered.length} {filtered.length === 1 ? 'stock' : 'stocks'}</span>
+
+          <div className="scr-ref-viewbar-right">
+            <div className="scr-ref-refresh-wrap" style={{ overflow: 'visible' }}>
+              <span className="scr-ref-refresh-badge">{Math.ceil(refreshTick / 60)}m</span>
+              <button type="button" className="scr-ref-refresh-btn" aria-label="Refresh screener" onClick={triggerRefresh}>
+                <RotateCw size={14} className={spinning ? 'scr-ref-spin' : ''} aria-hidden="true" />
+                <ChevronDown size={11} aria-hidden="true" />
+              </button>
+            </div>
+            <button type="button" className="scr-ref-icon-btn is-framed" aria-label="Fullscreen" title="Fullscreen" onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
+              <Expand size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        {/* Sortable Table */}
-        <div className="scr-table-wrap">
-          <table className="scr-table">
+        {/* Dense Terminal Data Table */}
+        <div className="scr-ref-table-wrap">
+          <table className="scr-ref-table">
             <thead>
               <tr>
-                <th className="scr-sticky-col is-left">
-                  <button type="button" onClick={() => handleSort('symbol')}>
-                    <span>Symbol</span>
-                    {sortKey === 'symbol' ? (
-                      sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
-                    ) : (
-                      <ArrowUpDown size={12} className="scr-sort-idle" />
-                    )}
-                  </button>
-                </th>
-                {columns.map((col) => (
-                  <th key={`${view}-${col.key}-${col.label}`} className={col.align === 'left' ? 'is-left' : 'is-right'}>
-                    <button type="button" onClick={() => handleSort(col.key)}>
-                      <span className="scr-th-text">
-                        <span>{col.label}</span>
-                        {col.sub && <small>{col.sub}</small>}
-                      </span>
-                      {sortKey === col.key ? (
-                        sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
-                      ) : (
-                        <ArrowUpDown size={12} className="scr-sort-idle" />
-                      )}
+                <th className="scr-ref-sticky is-left">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button type="button" aria-label="Search symbols" onClick={() => { setShowSearch(true); searchRef.current?.focus() }}>
+                      <Search size={21} aria-hidden="true" />
                     </button>
-                  </th>
-                ))}
+                    <button type="button" onClick={() => handleSort('symbol')}>
+                      <span className="scr-ref-th-stack">
+                        <span>Symbol</span>
+                        <small>{filtered.length}</small>
+                      </span>
+                      {sortKey === 'symbol' && (sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                    </button>
+                  </div>
+                </th>
+                {columns.map((col) => {
+                  const isSorted = sortKey === col.key
+                  return (
+                    <th
+                      key={`${view}-${col.key}-${col.label}`}
+                      className={`${col.align === 'left' ? 'is-left' : 'is-right'} ${isSorted ? 'is-sorted' : ''}`}
+                    >
+                      <button type="button" onClick={() => handleSort(col.key)}>
+                        {isSorted && (sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+                        <span className="scr-ref-th-stack">
+                          <span>{col.label}</span>
+                          {col.sub && <small>{col.sub}</small>}
+                        </span>
+                      </button>
+                    </th>
+                  )
+                })}
+                <th className="scr-ref-plus-col">
+                  <button type="button" aria-label="Choose columns" onClick={() => setShowColumns((v) => !v)}><Plus size={22} aria-hidden="true" /></button>
+                  {showColumns && <div className="scr-ref-column-menu">
+                    <strong>Columns</strong>
+                    {COLUMNS_BY_VIEW[view].map((col) => <label key={col.label}>
+                      <input type="checkbox" checked={!hiddenColumns.has(col.key)} onChange={() => setHiddenColumns((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(col.key)) next.delete(col.key)
+                        else next.add(col.key)
+                        return next
+                      })} /> {col.label}
+                    </label>)}
+                    <button type="button" onClick={() => { setHiddenColumns(new Set()); setShowColumns(false) }}>Reset and close</button>
+                  </div>}
+                </th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length + 1} className="scr-empty">
-                    No equities match the active filters.{' '}
-                    <button type="button" onClick={resetAll}>Clear filters</button>
+                  <td colSpan={columns.length + 2} style={{ textAlign: 'center', padding: 40, color: '#9696a0' }}>
+                    {preset === 'cash' ? 'Cash balance data is unavailable for this stock list.' : 'No equities match the active filters.'}{' '}
+                    <button type="button" style={{ border: 0, background: 'none', color: '#7ea8ff', fontWeight: 600, cursor: 'pointer' }} onClick={resetAll}>
+                      Clear filters
+                    </button>
                   </td>
                 </tr>
               ) : (
                 filtered.map((stock) => (
-                  <tr key={stock.symbol} onClick={() => onOpenChart(stock.symbol)}>
-                    <td className="scr-sticky-col is-left">
-                      <div className="scr-sym-cell">
-                        <span className="scr-sym-badge" style={{ background: stock.badgeBg }}>
-                          {stock.badge}
+                  <tr key={stock.symbol} onClick={() => onOpenInstrument(stock.symbol)}>
+                    <td className="scr-ref-sticky is-left">
+                      <div className="scr-ref-sym-cell">
+                        <StockLogo stock={stock} />
+                        <span className="scr-ref-ticker-pill">{stock.symbol}</span>
+                        <span className="scr-ref-name">{stock.name}</span>
+                        <span className={`scr-ref-delay ${quotesBySymbol[stock.symbol] ? 'is-live' : ''}`} aria-label={quotesBySymbol[stock.symbol] ? 'Live quote' : 'Sample quote'}>
+                          {quotesBySymbol[stock.symbol] ? 'LIVE' : 'D'}
                         </span>
-                        <span className="scr-sym-meta">
-                          <strong>{stock.symbol}</strong>
-                          <small>{stock.name}</small>
-                        </span>
-                        <span className="scr-exch-pill">{stock.exchange}</span>
                       </div>
                     </td>
                     {columns.map((col) => (
                       <td
                         key={`${stock.symbol}-${col.key}-${col.label}`}
-                        className={col.align === 'left' ? 'is-left' : 'is-right scr-num'}
+                        className={col.align === 'left' ? 'is-left' : 'is-right'}
                       >
                         {col.render(stock)}
                       </td>
                     ))}
+                    <td className="scr-ref-plus-col">
+                      <button
+                        type="button"
+                        className="scr-ref-chart-open"
+                        aria-label={`Open ${stock.symbol} chart`}
+                        title={`Open ${stock.symbol} chart`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onOpenChart(stock.symbol)
+                        }}
+                      >
+                        <ExternalLink size={15} aria-hidden="true" />
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}

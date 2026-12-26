@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Globe2, Search, SlidersHorizontal, Target, TrendingUp } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { WorldInflationMap } from '../components/WorldInflationMap'
 import { INFLATION_BY_ISO } from '../data/marketData'
 import './morePages.css'
@@ -67,20 +67,10 @@ export function InflationMapPage() {
   }, [countries, filter, region, search])
 
   return (
-    <main id="main-content" className="im-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <nav className="lp-breadcrumb" aria-label="Breadcrumb">
-            <span>Markets</span><ChevronRight size={13} aria-hidden="true" /><span>Economy</span><ChevronRight size={13} aria-hidden="true" /><strong>Inflation</strong>
-          </nav>
-          <div className="lp-hero-eyebrow"><Globe2 size={13} aria-hidden="true" /> Economic trends · Illustrative</div>
-          <h1>Global inflation map.</h1>
-          <p className="lp-hero-sub">Compare consumer price growth across economies and see where inflation is running hottest.</p>
-        </div>
-      </section>
+    <main id="main-content" className="im-page lp-page product-terminal">
+      <ProductPageHeader title="Global Inflation Map">
+
+</ProductPageHeader>
 
       <div className="tv-container im-container" style={{ paddingTop: 38 }}>
 

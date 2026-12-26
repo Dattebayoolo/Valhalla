@@ -1,0 +1,87 @@
+.tv-app .tv-header.site-header {
+  height: 80px;
+  background: #060606;
+  border: 0;
+  backdrop-filter: none;
+  color: #f4f4f4;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+.site-header .tv-header-inner { width: calc(100% - 50px); max-width: none; gap: 14px; }
+.site-header .tv-brand {
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -.045em;
+  gap: 8px;
+  text-shadow: none;
+}
+.site-header .tv-brand::after { display: none; }
+.site-header .tv-brand-mark { display: block; width: 35px; height: 32px; }
+.site-header .tv-search-pill {
+  margin-left: clamp(24px, 11.5vw, 225px);
+  flex: 0 0 250px;
+  min-width: 0;
+  max-width: 250px;
+  height: 50px;
+  border: 0;
+  background: #242424;
+  color: #c5c5c5;
+  font-size: 19px;
+  backdrop-filter: none;
+}
+.site-header .tv-search-pill kbd { display: none; }
+.site-header .tv-search-pill span::after { content: " (Ctrl+K)"; }
+.site-header .tv-nav { margin-left: 0; }
+.site-header .tv-nav-item > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 19px;
+  line-height: 1;
+  color: #f4f4f4;
+  padding: 0 10px;
+  margin: 0;
+}
+.site-header .tv-nav-item:first-child > a { color: #5ba5ff; }
+.site-header .tv-nav-chevron {
+  position: static;
+  inset: auto;
+  transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 15px;
+  width: 15px;
+  height: 20px;
+  opacity: .75;
+  border: 0;
+}
+.site-header .tv-nav-item > a .tv-nav-chevron { transform: none; opacity: .75; }
+.site-header .tv-nav-item.is-open > a .tv-nav-chevron { transform: rotate(180deg); opacity: 1; }
+.site-header .tv-nav-chevron svg { width: 13px; height: 13px; }
+.site-header .tv-header-cta { height: 50px; min-width: 148px; font-size: 18px; background: #efefef; color: #101010; }
+.site-header .tv-nav-menu, .site-header .tv-popover { background: #171717; border-color: #353535; }
+.site-header a:focus-visible, .site-header button:focus-visible { outline: 2px solid #5798ff; outline-offset: 2px; }
+
+@media (min-width: 1280px) and (max-width: 1550px) {
+  .site-header .tv-search-pill { margin-left: 32px; flex-basis: 210px; }
+  .site-header .tv-nav-item > a { font-size: 16px; padding: 0 7px; }
+}
+@media (max-width: 1279px) {
+  .site-header .tv-search-pill { margin-left: 12px; flex-basis: 170px; }
+  .site-header .tv-nav.is-open { top: 80px; max-height: calc(100vh - 80px); background: #171717; }
+  .site-header .tv-nav-item > a { font-size: 16px; padding: 10px; justify-content: flex-start; }
+  .site-header .tv-nav-chevron { margin-left: auto; }
+}
+@media (max-width: 640px) {
+  .tv-app .tv-header.site-header { height: 64px; }
+  .site-header .tv-header-inner { width: calc(100% - 24px); gap: 8px; }
+  .site-header .tv-brand, .site-header .tv-brand span { font-size: 21px; }
+  .site-header .tv-brand-mark { width: 24px; height: 22px; }
+  .site-header .tv-search-pill { margin-left: auto; flex: 0 0 36px; min-width: 36px; max-width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .site-header .tv-search-pill span { display: none; }
+  .site-header .tv-header-cta { min-width: 0; height: 38px; padding: 0 10px; font-size: 14px; }
+  .site-header .tv-nav.is-open { top: 64px; max-height: calc(100vh - 64px); }
+  .site-header .tv-account-menu, .site-header .tv-lang-menu { top: 64px; }
+}

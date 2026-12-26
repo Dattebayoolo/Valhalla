@@ -2,18 +2,16 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Check,
-  Code2,
   Copy,
   Download,
   Laptop,
   Monitor,
-  Rocket,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react'
 import footerRocketImg from '../assets/footer-rocket.jpg'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import {
   ABOUT_TIMELINE,
   BRAND_SWATCHES,
@@ -34,15 +32,9 @@ export function DesktopPage({ onNavigate }: { onNavigate: (hash: string) => void
   }
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow"><Monitor size={13} aria-hidden="true" /> Native multi-monitor workspace</div>
-          <h1>Extra power. Extra speed. Valhalla Desktop.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="Valhalla Desktop">
+        <p className="more-page-description">
             Dedicated GPU acceleration, detached multi-monitor layouts, and the exact obsidian workspace you already know.
           </p>
           <div className="lp-hero-actions">
@@ -73,8 +65,7 @@ export function DesktopPage({ onNavigate }: { onNavigate: (hash: string) => void
               </button>
             </label>
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -150,19 +141,12 @@ export function BusinessPage() {
   })
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow"><Code2 size={13} aria-hidden="true" /> Enterprise &amp; developer APIs</div>
-          <h1>Pulse of the financial web.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="For business">
+        <p className="more-page-description">
             Embed Valhalla charting libraries, ticker tapes, and execution terminals inside brokerages, exchanges, and fintech apps.
           </p>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -226,15 +210,9 @@ export function BusinessPage() {
 
 export function AboutPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">About Valhalla</div>
-          <h1>Look first. Then leap.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="About Valhalla">
+        <p className="more-page-description">
             Institutional-grade clarity, calm obsidian surfaces, and disciplined preparation before every market decision.
           </p>
           <div className="lp-hero-actions">
@@ -245,8 +223,7 @@ export function AboutPage({ onNavigate }: { onNavigate: (hash: string) => void }
               Space mission
             </button>
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -283,22 +260,17 @@ export function AboutPage({ onNavigate }: { onNavigate: (hash: string) => void }
 
 export function SpaceMissionPage() {
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero" style={{ minHeight: 590 }}>
-        <img src={footerRocketImg} alt="Rocket ascending into low Earth orbit" className="lp-hero-bg lp-hero-bg--rocket" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow"><Rocket size={13} aria-hidden="true" /> Low Earth Orbit · Telemetry preview</div>
-          <h1>350 km above the tape.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="Space mission">
+        <p className="more-page-description">
             Celebrating global curiosity, engineering ambition, and taking the long view on markets.
           </p>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
-        <div className="lp-wrap lp-grid-3">
+        <div className="lp-wrap">
+          <img className="more-mission-image" src={footerRocketImg} alt="Rocket ascending into low Earth orbit" />
+          <div className="lp-grid-3">
           <div className="lp-card">
             <span className="lp-label-blue">PEAK ALTITUDE</span>
             <div className="lp-kpi">350 km</div>
@@ -313,6 +285,7 @@ export function SpaceMissionPage() {
             <span className="lp-label-blue">ORBITAL VELOCITY</span>
             <div className="lp-kpi">7.7 km/s</div>
             <p className="lp-muted" style={{ margin: 0, fontSize: 13.5 }}>Continuous real-time trajectory tracking.</p>
+          </div>
           </div>
         </div>
       </section>
@@ -335,17 +308,10 @@ export function CareersPage() {
   }, [applyRole])
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">{list.length} open roles · Remote-friendly</div>
-          <h1>Careers at Valhalla.</h1>
-          <p className="lp-hero-sub">Build fast, resilient market tooling used across timezones and asset classes.</p>
-        </div>
-      </section>
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="Careers at Valhalla">
+        <p className="more-page-description">Build fast, resilient market tooling used across timezones and asset classes.</p>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -414,17 +380,10 @@ export function MediaKitPage() {
   const [copiedHex, setCopiedHex] = useState<string | null>(null)
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">Brand guidelines &amp; tokens</div>
-          <h1>Media kit.</h1>
-          <p className="lp-hero-sub">Official Valhalla wordmark guidance, palette hex codes, and typography references.</p>
-        </div>
-      </section>
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="Media kit">
+        <p className="more-page-description">Official Valhalla wordmark guidance, palette hex codes, and typography references.</p>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -490,17 +449,10 @@ export function MediaKitPage() {
 
 export function AccessibilityPage() {
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">WCAG 2.1 AA target</div>
-          <h1>Accessibility statement.</h1>
-          <p className="lp-hero-sub">High-contrast obsidian surfaces, keyboard-first navigation, and full reduced-motion support.</p>
-        </div>
-      </section>
+    <main id="main-content" className="lp-page product-terminal more-terminal">
+      <ProductPageHeader title="Accessibility statement">
+        <p className="more-page-description">High-contrast obsidian surfaces, keyboard-first navigation, and full reduced-motion support.</p>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">

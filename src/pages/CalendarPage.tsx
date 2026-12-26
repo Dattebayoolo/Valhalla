@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ListFilter, X } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, List, X } from 'lucide-react'
+import { FlagCircle, type FlagCode } from '../components/FlagCircle'
 import { EARNINGS_CALENDAR, FEATURED_IPOS } from '../data/marketData'
 import './morePages.css'
+import './calendarTerminal.css'
 import {
   CAL_CATEGORIES,
   CAL_DAYS,
@@ -25,6 +26,20 @@ type CalTab = (typeof CAL_TABS)[number]['id']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEK_START = Date.UTC(2026, 11, 21)
 const DAY_MS = 86_400_000
+
+function CalendarFlag({ code, color }: { code: string; color: string }) {
+  const supported = ['US', 'EU', 'JP', 'GB', 'AU', 'CA', 'CH', 'NZ', 'ES']
+  if (supported.includes(code)) return <FlagCircle code={code as FlagCode} size={30} />
+  if (['CN', 'TR', 'ZA'].includes(code)) return (
+    <svg className="cal-country-flag" viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="15" fill={code === 'ZA' ? '#de3831' : '#ef3340'} />
+      {code === 'CN' && <text x="5" y="14" fill="#ffde00" fontSize="12">★</text>}
+      {code === 'TR' && <><circle cx="13" cy="15" r="7" fill="white" /><circle cx="16" cy="13" r="6" fill="#ef3340" /><text x="19" y="17" fill="white" fontSize="7">★</text></>}
+      {code === 'ZA' && <><path d="M0 3l13 10h17v7H13L0 29z" fill="white"/><path d="M0 5l13 10h17v3H12L0 26z" fill="#007a4d"/><path d="M0 7l10 8L0 23z" fill="#ffb612"/><path d="M0 10l7 5-7 5z" fill="#111"/><path d="M12 21h18v9H5z" fill="#002395"/></>}
+    </svg>
+  )
+  return <i className="cal-flag" style={{ background: color }} aria-hidden="true">{code}</i>
+}
 
 function formatDayUTC(ms: number, withYear: boolean) {
   const d = new Date(ms)
@@ -49,8 +64,10 @@ export function CalendarPage() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [majorOnly, setMajorOnly] = useState(true)
   const [category, setCategory] = useState<CalCategory>('all')
-  const [tz, setTz] = useState('UTC')
-  const tzShift = CAL_TIMEZONES.find((z) => z.id === tz)?.shift ?? 0
+  const [tz, setTz] = useState('UTC+5')
+  const [compact, setCompact] = useState(false)
+  const [datePicker, setDatePicker] = useState(false)
+  const tzShift = tz === 'UTC+5' ? 5 : CAL_TIMEZONES.find((z) => z.id === tz)?.shift ?? 0
 
   const filtered = useMemo(
     () =>
@@ -70,19 +87,10 @@ export function CalendarPage() {
   }, [filtered, weekOffset])
 
   return (
-    <main id="main-content" className="cal-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <CalendarDays size={13} aria-hidden="true" />
-            <span>Global events schedule</span>
-          </div>
-          <h1>Calendars.</h1>
-          <p className="lp-hero-sub">Track central bank decisions, corporate earnings, ex-dividend dates, and upcoming IPOs.</p>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Calendar type" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
+    <main id="main-content" className="cal-page cal-terminal">
+      <div className="cal-terminal-inner">
+          <h1>Calendar</h1>
+          <div className="cal-terminal-tabs" role="tablist" aria-label="Calendar type">
             {CAL_TABS.map((t) => (
               <button
                 key={t.id}
@@ -96,10 +104,6 @@ export function CalendarPage() {
               </button>
             ))}
           </div>
-        </div>
-      </section>
-
-      <div className="tv-container cal-container" style={{ paddingTop: 38 }}>
 
         {tab === 'economic' && (
           <>
@@ -113,17 +117,23 @@ export function CalendarPage() {
               >
                 Today
               </button>
-              <button type="button" className="cal-icon-btn" aria-label="Pick a date" title="Pick a date">
+              <button type="button" className="cal-icon-btn" aria-label="Pick a date" title="Pick a date" onClick={() => setDatePicker((v) => !v)}>
                 <CalendarDays size={16} aria-hidden="true" />
               </button>
+              {datePicker && <input className="cal-date-picker" aria-label="Choose calendar date" type="date" onChange={(e) => {
+                if (e.target.value) {
+                  setWeekOffset(Math.floor((Date.parse(e.target.value + 'T00:00:00Z') - WEEK_START) / (7 * DAY_MS)))
+                  setDatePicker(false)
+                }
+              }} />}
               <div className="cal-week-nav">
                 <button type="button" onClick={() => setWeekOffset((v) => v - 1)} aria-label="Previous week">
                   <ChevronLeft size={17} aria-hidden="true" />
                 </button>
-                <h2>{weekLabel(weekOffset)}</h2>
                 <button type="button" onClick={() => setWeekOffset((v) => v + 1)} aria-label="Next week">
                   <ChevronRight size={17} aria-hidden="true" />
                 </button>
+                <h2>{weekLabel(weekOffset)}</h2>
               </div>
 
               <div className="cal-toolbar-right">
@@ -138,9 +148,10 @@ export function CalendarPage() {
                     + Top 20 Economies
                   </button>
                 )}
-                <span className="cal-chart-toggle" aria-hidden="true">
-                  <ListFilter size={16} />
-                </span>
+                <button type="button" className="cal-chart-toggle" aria-label={compact ? 'Show full rows' : 'Show compact rows'} onClick={() => setCompact((v) => !v)}>
+                  {compact ? <List size={22} /> : <BarChart3 size={22} />}
+                </button>
+                <List size={20} className="cal-category-icon" aria-hidden="true" />
                 <label className="cal-select">
                   <select
                     value={category}
@@ -154,7 +165,9 @@ export function CalendarPage() {
                   <ChevronDown size={14} aria-hidden="true" />
                 </label>
                 <label className="cal-select">
+                  <Clock size={19} className="cal-time-icon" aria-hidden="true" />
                   <select value={tz} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
+                    <option value="UTC+5">UTC+5</option>
                     {CAL_TIMEZONES.map((z) => (
                       <option key={z.id} value={z.id}>{z.label}</option>
                     ))}
@@ -164,7 +177,7 @@ export function CalendarPage() {
               </div>
             </div>
 
-            <div className="cal-table" role="table" aria-label="Economic calendar events">
+            <div className={`cal-table ${compact ? 'is-compact' : ''}`} role="table" aria-label="Economic calendar events">
               {CAL_DAYS.map((day) => {
                 const rows = eventsByDay[day.key] ?? []
                 return (
@@ -178,12 +191,11 @@ export function CalendarPage() {
                     {rows.length === 0 ? (
                       <div className="cal-noevents">{weekOffset === 0 ? 'No events' : 'No events in this preview week'}</div>
                     ) : (
-                      rows.map((ev) => (
+                      rows.map((ev, index) => (
                         <div key={ev.id} className="cal-row" role="row">
-                          <span className="cal-time">{shiftTime(ev.time, tzShift)}</span>
+                          <span className="cal-time">{index === 0 || rows[index - 1].time !== ev.time ? shiftTime(ev.time, tzShift) : ''}</span>
                           <span className="cal-country">
-                            <i className="cal-flag" style={{ background: ev.color }} aria-hidden="true">{ev.code}</i>
-                            {ev.country}
+                            {(index === 0 || rows[index - 1].code !== ev.code || rows[index - 1].time !== ev.time) && <><CalendarFlag code={ev.code} color={ev.color} />{ev.country}</>}
                           </span>
                           <span className={`cal-impact is-${ev.impact}`} aria-label={`Impact ${ev.impact} of 3`} title={`Impact ${ev.impact} of 3`}>
                             <i /><i /><i />

@@ -1,0 +1,126 @@
+.site-footer {
+  background: #060606;
+  color: #c5c5c5;
+  border-top: 1px solid #292929;
+  padding: 22px 25px 18px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+
+.site-footer-inner { width: 100%; margin: 0 auto; }
+.site-footer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+.site-footer-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.site-footer-brand .tv-brand {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.045em;
+  gap: 8px;
+}
+.site-footer-brand .tv-brand::after { display: none; }
+.site-footer-brand .tv-brand-mark { display: block; width: 32px; height: 28px; }
+.site-footer-brand > span { color: #a6a6a6; font-size: 17px; font-weight: 500; }
+.site-footer-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #383838;
+  border-radius: 999px;
+  background: transparent;
+  color: #c5c5c5;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.site-footer-expand:hover { background: #222; }
+.site-footer-expand[aria-expanded="true"] { background: #efefef; color: #101010; border-color: #efefef; }
+.site-footer-expand .is-open { transform: rotate(180deg); }
+
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid #292929;
+}
+.site-footer--full .site-footer-grid,
+.site-footer[data-expanded="true"] .site-footer-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.site-footer-grid section {
+  min-width: 0;
+  border-right: 1px solid #292929;
+}
+.site-footer-grid section:nth-child(4n) { border-right: 0; }
+.site-footer--full .site-footer-grid section:nth-child(4n),
+.site-footer[data-expanded="true"] .site-footer-grid section:nth-child(4n) { border-right: 1px solid #292929; }
+.site-footer--full .site-footer-grid section:nth-child(5n),
+.site-footer[data-expanded="true"] .site-footer-grid section:nth-child(5n) { border-right: 0; }
+.site-footer-grid h2 {
+  margin: 0;
+  padding: 0 14px;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #292929;
+  color: #a6a6a6;
+  font-size: 15px;
+  font-weight: 500;
+}
+.site-footer-grid ul { list-style: none; margin: 0; padding: 0; }
+.site-footer-grid li { border-bottom: 1px solid #292929; }
+.site-footer-grid a {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 14px;
+  color: #c5c5c5;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.site-footer-grid a:hover { background: #181818; color: #efefef; }
+.site-footer-bottom a { color: #a6a6a6; font-size: 15px; text-decoration: none; }
+.site-footer-bottom a:hover { color: #efefef; }
+.site-footer a:focus-visible, .site-footer button:focus-visible {
+  outline: 2px solid #5798ff;
+  outline-offset: -2px;
+}
+.site-footer-bottom {
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #a6a6a6;
+  font-size: 15px;
+}
+.site-footer-bottom p { margin: 0; }
+.site-footer-disclaimer { max-width: 900px; margin: 12px 0 0; color: #929292; font-size: 12px; line-height: 1.5; }
+.site-footer-credits { margin-top: 10px; color: #929292; font-size: 13px; }
+.site-footer-credits summary { width: fit-content; cursor: pointer; }
+
+@media (max-width: 900px) {
+  .site-footer--full .site-footer-grid,
+  .site-footer[data-expanded="true"] .site-footer-grid,
+  .site-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-footer-grid section,
+  .site-footer--full .site-footer-grid section:nth-child(4n),
+  .site-footer[data-expanded="true"] .site-footer-grid section:nth-child(4n) { border-right: 1px solid #292929; }
+  .site-footer-grid section:nth-child(2n),
+  .site-footer--full .site-footer-grid section:nth-child(2n),
+  .site-footer[data-expanded="true"] .site-footer-grid section:nth-child(2n) { border-right: 0; }
+}
+@media (max-width: 600px) {
+  .site-footer { padding: 18px 12px 14px; }
+  .site-footer-brand .tv-brand { font-size: 21px; }
+  .site-footer-brand .tv-brand-mark { width: 24px; height: 22px; }
+  .site-footer-grid h2, .site-footer-grid a { padding-left: 10px; padding-right: 10px; }
+}

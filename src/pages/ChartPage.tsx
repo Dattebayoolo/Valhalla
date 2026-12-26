@@ -18,14 +18,19 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  HelpCircle,
   Home,
-  Info,
   Layers,
+  LayoutGrid,
+  Lightbulb,
   LineChart,
   List,
   Lock,
+  Menu,
   Magnet,
+  Maximize2,
   Minus,
+  MoreHorizontal,
   Newspaper,
   Pause,
   PenTool,
@@ -38,8 +43,8 @@ import {
   Search,
   Settings,
   SkipForward,
-  Sparkles,
   Square,
+  SquarePen,
   Trash2,
   TrendingUp,
   Type,
@@ -48,6 +53,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { SCREENER_STOCKS } from '../data/terminalData'
+import { StockLogo } from '../components/StockLogo'
+import {
+  fetchMarketChart,
+  fetchMarketQuotes,
+  searchMarketInstrument,
+  type MarketChart,
+  type MarketQuote,
+  type MarketSearchResult,
+} from '../services/marketApi'
 import './chartPage.css'
 
 type Candle = { label: string; o: number; h: number; l: number; c: number; v: number }
@@ -93,6 +108,7 @@ const INSTRUMENTS: Instrument[] = [
   { symbol: 'DJI', name: 'Dow Jones Industrial', exchange: 'DJ', currency: 'PTS', badge: '30', bg: '#1e40af', group: 'Indices', delayed: 'R', status: 'closed', last: 50544.04, chg: 433.04, pct: 0.86, decimals: 2, volLabel: '412 M', volMult: 41, cap: '—', divYield: '1.78%', pe: '21.8', eps: '—', fact: 'Financials and industrials contributed over 60% of the index advance on heavy close volume.', rating: 'Buy', gaugeScore: 0.64, target: '52,800 (+4.5%)', perf: [{ label: '1W', value: 1.15 }, { label: '1M', value: 2.34 }, { label: '3M', value: 5.92 }, { label: '6M', value: 11.4 }, { label: 'YTD', value: 17.6 }, { label: '1Y', value: 19.2 }], seed: 103 },
   { symbol: 'VIX', name: 'CBOE Volatility Index', exchange: 'CBOE', currency: 'PTS', badge: 'V', bg: '#475569', group: 'Indices', delayed: 'D', status: 'closed', last: 14.82, chg: -0.86, pct: -5.48, decimals: 2, volLabel: '684 K', volMult: 6.8, cap: '—', divYield: '—', pe: '—', eps: '—', fact: 'Implied 30-day volatility compressed as front-month put skew eased post-close.', rating: 'Sell', gaugeScore: -0.58, target: '16.00 (+8.0%)', perf: [{ label: '1W', value: -8.4 }, { label: '1M', value: -14.2 }, { label: '3M', value: -19.5 }, { label: '6M', value: -11.8 }, { label: 'YTD', value: -9.3 }, { label: '1Y', value: -16.4 }], seed: 104 },
   { symbol: 'DXY', name: 'US Dollar Index', exchange: 'TVC', currency: 'USD', badge: 'DX', bg: '#089981', group: 'Indices', delayed: 'R', status: 'closed', last: 106.123, chg: -0.229, pct: -0.22, decimals: 3, volLabel: '32.4 K', volMult: 3.2, cap: '—', divYield: '—', pe: '—', eps: '—', fact: 'Softening Treasury front-end yields cooled dollar momentum against EUR and GBP.', rating: 'Neutral', gaugeScore: 0.08, target: '107.20 (+1.0%)', perf: [{ label: '1W', value: -0.34 }, { label: '1M', value: 0.92 }, { label: '3M', value: 2.17 }, { label: '6M', value: 3.45 }, { label: 'YTD', value: 4.11 }, { label: '1Y', value: 2.86 }], seed: 105 },
+  { symbol: 'PLTR', name: 'Palantir Technologies Inc.', exchange: 'NASDAQ', currency: 'USD', badge: '◯', bg: '#0c0c10', group: 'Stocks', delayed: 'R', status: 'closed', last: 208.16, chg: 0.33, pct: 0.16, decimals: 2, volLabel: '7.64 M', volMult: 7.64, cap: '492 B', divYield: '—', pe: '184.2', eps: '1.13', fact: 'Key facts: Palantir Burry renews short; Q3 revenue rises 96%, 2026 forecast about $8.53B', rating: 'Buy', gaugeScore: 0.54, target: '225.00 (+8.09%)', perf: [{ label: '1W', value: 4.12 }, { label: '1M', value: 12.84 }, { label: '3M', value: 28.40 }, { label: '6M', value: 52.60 }, { label: 'YTD', value: 78.90 }, { label: '1Y', value: 84.30 }], seed: 20261225 },
   { symbol: 'AAPL', name: 'Apple Inc', exchange: 'NASDAQ', currency: 'USD', badge: 'A', bg: '#1f2937', group: 'Stocks', delayed: 'R', status: 'closed', last: 345.67, chg: 3.24, pct: 0.95, decimals: 2, volLabel: '12.93 M', volMult: 12.93, cap: '5.02 T', divYield: '0.31%', pe: '38.16', eps: '9.06', fact: "Yorkville Ives reiterated an Outperform rating and $400 price target, citing Apple's AI strategy and iPhone upgrade cycle.", rating: 'Buy', gaugeScore: 0.62, target: '350.40 (+1.37%)', perf: [{ label: '1W', value: 6.02 }, { label: '1M', value: -0.69 }, { label: '3M', value: 2.87 }, { label: '6M', value: 25.70 }, { label: 'YTD', value: 26.97 }, { label: '1Y', value: 26.93 }], seed: 20261224 },
   { symbol: 'TSLA', name: 'Tesla, Inc', exchange: 'NASDAQ', currency: 'USD', badge: 'T', bg: '#dc2626', group: 'Stocks', delayed: 'R', status: 'closed', last: 393.52, chg: -0.50, pct: -0.13, decimals: 2, volLabel: '13.76 M', volMult: 13.76, cap: '1.56 T', divYield: '0.00%', pe: '132.87', eps: '2.96', fact: 'Options gamma activity clustered around the $395–$400 strike shelf ahead of year-end delivery updates.', rating: 'Neutral', gaugeScore: 0.04, target: '385.00 (−2.17%)', perf: [{ label: '1W', value: -2.41 }, { label: '1M', value: 11.4 }, { label: '3M', value: 26.8 }, { label: '6M', value: 34.2 }, { label: 'YTD', value: 41.2 }, { label: '1Y', value: 48.6 }], seed: 202 },
   { symbol: 'NFLX', name: 'Netflix, Inc', exchange: 'NASDAQ', currency: 'USD', badge: 'N', bg: '#e50914', group: 'Stocks', delayed: 'R', status: 'closed', last: 65.59, chg: 0.84, pct: 1.30, decimals: 2, volLabel: '8.42 M', volMult: 8.42, cap: '284 B', divYield: '0.00%', pe: '34.20', eps: '1.92', fact: 'Ad-supported tier growth and live-event programming drove margin expansion forecasts higher.', rating: 'Buy', gaugeScore: 0.56, target: '72.00 (+9.77%)', perf: [{ label: '1W', value: 2.18 }, { label: '1M', value: 5.42 }, { label: '3M', value: 12.6 }, { label: '6M', value: 19.8 }, { label: 'YTD', value: 31.5 }, { label: '1Y', value: 36.4 }], seed: 203 },
@@ -108,6 +124,102 @@ const INSTRUMENTS: Instrument[] = [
 ]
 
 const GROUPS: Instrument['group'][] = ['Indices', 'Stocks', 'Futures', 'Forex', 'Crypto']
+const SYMBOL_CATEGORIES = ['All', 'Stocks', 'Funds', 'Futures', 'Forex', 'Crypto', 'Indices', 'Bonds', 'Economy', 'Options'] as const
+type SymbolCategory = typeof SYMBOL_CATEGORIES[number]
+
+function symbolCategoryFor(result: MarketSearchResult): SymbolCategory | null {
+  switch (result.quoteType?.toUpperCase()) {
+    case 'EQUITY': return 'Stocks'
+    case 'ETF':
+    case 'MUTUALFUND': return 'Funds'
+    case 'FUTURE': return 'Futures'
+    case 'CURRENCY': return 'Forex'
+    case 'CRYPTOCURRENCY':
+    case 'CRYPTO': return 'Crypto'
+    case 'INDEX': return 'Indices'
+    case 'BOND': return 'Bonds'
+    case 'ECONOMY': return 'Economy'
+    case 'OPTION': return 'Options'
+    default: return null
+  }
+}
+
+function instrumentFromSearchResult(result: MarketSearchResult): Instrument {
+  const category = symbolCategoryFor(result)
+  const group: Instrument['group'] =
+    category === 'Futures' ? 'Futures'
+      : category === 'Forex' ? 'Forex'
+        : category === 'Crypto' ? 'Crypto'
+          : category === 'Indices' ? 'Indices'
+            : 'Stocks'
+  const colors: Record<Instrument['group'], string> = {
+    Indices: '#2563eb',
+    Stocks: '#303035',
+    Futures: '#965d18',
+    Forex: '#14766e',
+    Crypto: '#6b4a16',
+  }
+  return {
+    symbol: result.symbol,
+    name: result.shortName || result.longName || result.symbol,
+    exchange: result.exchangeDisplay || result.exchange || '—',
+    currency: result.currency || '—',
+    badge: result.symbol.slice(0, 1),
+    bg: colors[group],
+    group,
+    status: 'closed',
+    last: 0,
+    chg: 0,
+    pct: 0,
+    decimals: 2,
+    volLabel: '—',
+    volMult: 0,
+    cap: '—',
+    divYield: '—',
+    pe: '—',
+    eps: '—',
+    fact: 'Market information is loading from Yahoo Finance.',
+    rating: 'Neutral',
+    gaugeScore: 0,
+    target: '—',
+    perf: [],
+    seed: 0,
+  }
+}
+
+const SCREENER_INSTRUMENTS: Instrument[] = [
+  ...INSTRUMENTS.filter((i) => i.group === 'Indices'),
+  ...[
+    ...INSTRUMENTS.filter((i) => i.group === 'Stocks' && i.symbol !== 'PLTR'),
+    ...SCREENER_STOCKS.filter((s) => !INSTRUMENTS.some((i) => i.symbol === s.symbol)).map((s, index): Instrument => ({
+      symbol: s.symbol, name: s.name, exchange: s.exchange, currency: 'USD',
+      badge: s.badge, bg: s.badgeBg, group: 'Stocks', delayed: 'R', status: 'closed',
+      last: s.price, chg: s.price - s.price / (1 + s.chg1d / 100), pct: s.chg1d, decimals: 2,
+      volLabel: s.volumeM.toFixed(2) + ' M', volMult: s.volumeM,
+      cap: s.mktCapB >= 1000 ? (s.mktCapB / 1000).toFixed(2) + ' T' : s.mktCapB.toFixed(0) + ' B',
+      divYield: s.divYield.toFixed(2) + '%', pe: s.pe?.toFixed(2) ?? '—', eps: s.eps?.toFixed(2) ?? '—',
+      fact: s.name + ' trades in the ' + s.sector.toLowerCase() + ' sector.',
+      rating: s.analystRating, gaugeScore: s.analystRating === 'Strong buy' ? 0.85 : s.analystRating === 'Buy' ? 0.55 : s.analystRating === 'Sell' ? -0.55 : 0,
+      target: s.targetPrice.toFixed(2), perf: [
+        { label: '1W', value: s.chg1w }, { label: '1M', value: s.chg1m }, { label: '3M', value: s.chg3m },
+        { label: 'YTD', value: s.chgYtd }, { label: '1Y', value: s.chg1y },
+      ], seed: 700 + index,
+    })),
+    ...INSTRUMENTS.filter((i) => i.symbol === 'PLTR'),
+  ],
+  ...INSTRUMENTS.filter((i) => i.group !== 'Indices' && i.group !== 'Stocks'),
+]
+
+function WorkspaceBadge({ instrument }: { instrument: Instrument }) {
+  const stock = SCREENER_STOCKS.find((s) => s.symbol === instrument.symbol)
+  if (stock) return <StockLogo stock={stock} />
+  if (instrument.symbol === 'PLTR') return (
+    <span className="chp-v2-w-badge chp-v2-palantir" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="9" r="6"/><path d="m6 17 6 4 6-4"/></svg>
+    </span>
+  )
+  return <span className="chp-v2-w-badge" style={{ background: instrument.bg }}>{instrument.badge.slice(0, 1)}</span>
+}
 const RANGES: RangeId[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All']
 const RANGE_COUNTS: Record<RangeId, number> = { '1D': 36, '5D': 48, '1M': 62, '3M': 80, '6M': 102, YTD: 114, '1Y': 124, '5Y': 134, All: 140 }
 const INTERVALS: { id: IntervalId; label: string }[] = [
@@ -121,69 +233,97 @@ const INTERVALS: { id: IntervalId; label: string }[] = [
   { id: 'M', label: '1 month' },
 ]
 
+const YAHOO_SYMBOLS: Record<string, string> = {
+  SPX: '^GSPC',
+  NDQ: '^NDX',
+  DJI: '^DJI',
+  VIX: '^VIX',
+  DXY: 'DX-Y.NYB',
+  USOIL: 'CL=F',
+  GOLD: 'GC=F',
+  SILVER: 'SI=F',
+  EURUSD: 'EURUSD=X',
+  GBPUSD: 'GBPUSD=X',
+  USDJPY: 'USDJPY=X',
+  BTCUSD: 'BTC-USD',
+  BTCUSDT: 'BTC-USD',
+  ETHUSD: 'ETH-USD',
+  ETHUSDT: 'ETH-USD',
+}
+
+const YAHOO_RANGES: Record<RangeId, string> = {
+  '1D': '1d',
+  '5D': '5d',
+  '1M': '1mo',
+  '3M': '3mo',
+  '6M': '6mo',
+  YTD: 'ytd',
+  '1Y': '1y',
+  '5Y': '5y',
+  All: 'max',
+}
+
+function yahooChartRequest(range: RangeId, interval: IntervalId) {
+  let yahooRange = YAHOO_RANGES[range]
+  let yahooInterval: string = interval
+  if (interval === '1m') {
+    yahooRange = '1d'
+  } else if (interval === '5m' || interval === '15m') {
+    if (['3mo', '6mo', 'ytd', '1y', '5y', 'max'].includes(yahooRange)) yahooRange = '1mo'
+  } else if (interval === '1h' || interval === '4h') {
+    yahooInterval = '60m'
+    if (['5y', 'max'].includes(yahooRange)) yahooRange = '2y'
+  } else if (interval === 'D') {
+    yahooInterval = '1d'
+  } else if (interval === 'W') {
+    yahooInterval = '1wk'
+    if (yahooRange === '1d' || yahooRange === '5d') yahooRange = '1mo'
+  } else {
+    yahooInterval = '1mo'
+    if (yahooRange === '1d' || yahooRange === '5d') yahooRange = '1mo'
+  }
+  return { range: yahooRange, interval: yahooInterval }
+}
+
+function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
+  const candles = chart.candles.flatMap((item): Candle[] => {
+    if (item.open === null || item.high === null || item.low === null || item.close === null) return []
+    const date = new Date(item.time * 1000)
+    const label = interval === '1m' || interval === '5m' || interval === '15m' || interval === '1h' || interval === '4h'
+      ? date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    return [{
+      label,
+      o: item.open,
+      h: item.high,
+      l: item.low,
+      c: item.close,
+      v: item.volume ?? 0,
+    }]
+  })
+  if (interval !== '4h') return candles
+  const aggregated: Candle[] = []
+  for (let index = 0; index < candles.length; index += 4) {
+    const group = candles.slice(index, index + 4)
+    if (!group.length) continue
+    aggregated.push({
+      label: group[group.length - 1].label,
+      o: group[0].o,
+      h: Math.max(...group.map((item) => item.h)),
+      l: Math.min(...group.map((item) => item.l)),
+      c: group[group.length - 1].c,
+      v: group.reduce((total, item) => total + item.v, 0),
+    })
+  }
+  return aggregated
+}
+
 const INDICATOR_META: { id: IndicatorId; label: string; short: string; color: string }[] = [
   { id: 'sma20', label: 'Simple Moving Average (20)', short: 'SMA 20', color: '#5c8dff' },
   { id: 'ema50', label: 'Exponential Moving Average (50)', short: 'EMA 50', color: '#f59e0b' },
   { id: 'bb', label: 'Bollinger Bands (20, 2)', short: 'BB 20,2', color: '#a855f7' },
   { id: 'vwap', label: 'Volume-Weighted Avg Price', short: 'VWAP', color: '#38bdf8' },
 ]
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-function buildLabels(count: number): string[] {
-  const labels: string[] = new Array(count)
-  let d = new Date(Date.UTC(2026, 11, 24))
-  for (let i = count - 1; i >= 0; i -= 1) {
-    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d = new Date(d.getTime() - 86_400_000)
-    labels[i] = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
-    d = new Date(d.getTime() - 86_400_000)
-  }
-  return labels
-}
-
-function buildCandlesFor(inst: Instrument): Candle[] {
-  const total = 140
-  let seed = inst.seed
-  const rand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  const closes: number[] = [100]
-  const volScale = inst.group === 'Forex' ? 0.0045 : inst.group === 'Crypto' ? 0.032 : inst.group === 'Indices' ? 0.011 : 0.022
-  for (let i = 1; i < total; i += 1) {
-    const wave =
-      i < 24 ? 0.0032
-        : i < 48 ? -0.0022
-          : i < 74 ? 0.0038
-            : i < 96 ? -0.0029
-              : i < 120 ? 0.0041
-                : 0.0014
-    const cycle = Math.sin(i * 0.58 + inst.seed) * volScale * 0.25
-    const move = (rand() - 0.49) * volScale + wave * (inst.group === 'Forex' ? 0.2 : 1)
-    closes.push(closes[i - 1] * (1 + cycle + move))
-  }
-  const prevTarget = inst.last - inst.chg
-  const scale = prevTarget / closes[total - 1]
-  for (let i = 0; i < closes.length; i += 1) closes[i] *= scale
-  const labels = buildLabels(total + 1)
-  const out: Candle[] = []
-  let prev = closes[0] * 0.994
-  for (let i = 0; i < total; i += 1) {
-    const c = closes[i]
-    const o = prev * (1 + (rand() - 0.5) * volScale * 0.3)
-    const wick = volScale * 0.45
-    const h = Math.max(o, c) * (1 + rand() * wick)
-    const l = Math.min(o, c) * (1 - rand() * wick)
-    const v = inst.volMult * (0.45 + rand() * 0.95)
-    out.push({ label: labels[i], o, h, l, c, v })
-    prev = c
-  }
-  const finalO = inst.symbol === 'AAPL' ? 343.58 : inst.last - inst.chg * 0.65
-  const finalH = inst.symbol === 'AAPL' ? 345.83 : Math.max(finalO, inst.last) * (1 + volScale * 0.22)
-  const finalL = inst.symbol === 'AAPL' ? 342.60 : Math.min(finalO, inst.last) * (1 - volScale * 0.22)
-  out.push({ label: 'Dec 24', o: finalO, h: finalH, l: finalL, c: inst.last, v: inst.volMult })
-  return out
-}
 
 function niceStep(raw: number) {
   const mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))))
@@ -194,6 +334,13 @@ function niceStep(raw: number) {
 
 function fmt(v: number, decimals: number) {
   return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+}
+
+function fmtVolume(value: number) {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)} B`
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)} M`
+  if (value >= 1_000) return `${(value / 1_000).toFixed(2)} K`
+  return Math.round(value).toLocaleString('en-US')
 }
 
 function pad2(n: number) {
@@ -300,15 +447,22 @@ export function ChartPage({
   onNavigateHome,
   onOpenAuth,
   onOpenPricing,
+  terminalMode = false,
+  initialSymbol = 'PLTR',
+  onOpenScreenerTable,
 }: {
   onNavigateHome: () => void
   onOpenAuth: () => void
   onOpenPricing: () => void
+  terminalMode?: boolean
+  initialSymbol?: string
+  onOpenScreenerTable?: () => void
 }) {
-  const [symbol, setSymbol] = useState('AAPL')
-  const [range, setRange] = useState<RangeId>('6M')
+  const [symbol, setSymbol] = useState(initialSymbol)
+  const [range, setRange] = useState<RangeId>(terminalMode ? '1Y' : '6M')
+  const [showZoomTip, setShowZoomTip] = useState(!terminalMode)
   const [interval, setIntervalId] = useState<IntervalId>('D')
-  const [chartType, setChartType] = useState<ChartType>('candles')
+  const [chartType, setChartType] = useState<ChartType>(terminalMode ? 'area' : 'candles')
   const [indicators, setIndicators] = useState<IndicatorId[]>([])
   const [tool, setTool] = useState('cursor')
   const [hideDrawings, setHideDrawings] = useState(false)
@@ -320,9 +474,14 @@ export function ChartPage({
   const [showEvents, setShowEvents] = useState(true)
   const [sidePanel, setSidePanel] = useState<SidePanelId>('watchlist')
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+  const [watchGroup, setWatchGroup] = useState<'All' | Instrument['group']>('All')
   const [openMenu, setOpenMenu] = useState<'interval' | 'type' | 'indicators' | null>(null)
   const [symbolModal, setSymbolModal] = useState(false)
   const [symbolQuery, setSymbolQuery] = useState('')
+  const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>('All')
+  const [customInstruments, setCustomInstruments] = useState<Record<string, Instrument>>({})
+  const [searchResults, setSearchResults] = useState<MarketSearchResult[]>([])
+  const [searchStatus, setSearchStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
   const [alertModal, setAlertModal] = useState(false)
   const [alertPriceInput, setAlertPriceInput] = useState('')
   const [alertNoteInput, setAlertNoteInput] = useState('Price crossed level')
@@ -341,8 +500,158 @@ export function ChartPage({
   const [stageSize, setStageSize] = useState({ w: 1020, h: 740 })
   const stageRef = useRef<HTMLDivElement>(null)
 
-  const activeInst = useMemo(() => INSTRUMENTS.find((i) => i.symbol === symbol) ?? INSTRUMENTS[5], [symbol])
-  const allCandles = useMemo(() => buildCandlesFor(activeInst), [activeInst])
+  const baseInstruments = terminalMode ? SCREENER_INSTRUMENTS : INSTRUMENTS
+  const instruments = useMemo(() => {
+    const baseSymbols = new Set(baseInstruments.map((instrument) => instrument.symbol))
+    return [
+      ...baseInstruments,
+      ...Object.values(customInstruments).filter((instrument) => !baseSymbols.has(instrument.symbol)),
+    ]
+  }, [baseInstruments, customInstruments])
+  const selectedInst = useMemo(() => instruments.find((i) => i.symbol === symbol) ?? INSTRUMENTS[5], [instruments, symbol])
+  const watchRequests = useMemo(
+    () => instruments.map((instrument) => ({
+      symbol: instrument.symbol,
+      yahooSymbol: YAHOO_SYMBOLS[instrument.symbol] ?? instrument.symbol,
+    })),
+    [instruments],
+  )
+  const yahooSymbol = YAHOO_SYMBOLS[symbol] ?? symbol
+  const yahooRequest = yahooChartRequest(range, interval)
+  const marketKey = `${yahooSymbol}:${yahooRequest.range}:${yahooRequest.interval}`
+  const [marketResult, setMarketResult] = useState<{ key: string; chart: MarketChart } | null>(null)
+  const [marketStatus, setMarketStatus] = useState<'loading' | 'live' | 'demo'>('loading')
+  const [watchQuotes, setWatchQuotes] = useState<Record<string, MarketQuote>>({})
+  const [watchQuoteStatus, setWatchQuoteStatus] = useState<'loading' | 'live' | 'partial' | 'unavailable'>('loading')
+
+  useEffect(() => {
+    if (!symbolModal) return
+    const query = symbolQuery.trim()
+    if (!query) {
+      setSearchResults([])
+      setSearchStatus('idle')
+      return
+    }
+    const controller = new AbortController()
+    setSearchStatus('loading')
+    const timer = window.setTimeout(() => {
+      searchMarketInstrument(query, controller.signal)
+        .then((response) => {
+          setSearchResults(response.results)
+          setSearchStatus('ready')
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSearchResults([])
+            setSearchStatus('unavailable')
+          }
+        })
+    }, 220)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [symbolModal, symbolQuery])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setMarketStatus('loading')
+    const loadChart = () => {
+      fetchMarketChart(yahooSymbol, yahooRequest.range, yahooRequest.interval, controller.signal)
+        .then((chart) => {
+        setMarketResult({ key: marketKey, chart })
+        setMarketStatus(chart.candles.some((candle) =>
+          candle.open !== null && candle.high !== null && candle.low !== null && candle.close !== null,
+        ) ? 'live' : 'demo')
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setMarketStatus('demo')
+        })
+    }
+    const firstLoad = window.setTimeout(loadChart, 0)
+    const refresh = window.setInterval(loadChart, 60_000)
+    return () => {
+      controller.abort()
+      window.clearTimeout(firstLoad)
+      window.clearInterval(refresh)
+    }
+  }, [marketKey, yahooRequest.interval, yahooRequest.range, yahooSymbol])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setWatchQuoteStatus('loading')
+    const loadQuotes = () => {
+      fetchMarketQuotes(watchRequests.map((request) => request.yahooSymbol), controller.signal)
+        .then((quotes) => {
+          const byYahooSymbol = Object.fromEntries(quotes.map((quote) => [quote.symbol.toUpperCase(), quote]))
+          const nextQuotes = Object.fromEntries(watchRequests.flatMap((request) => {
+            const quote = byYahooSymbol[request.yahooSymbol.toUpperCase()]
+            return quote ? [[request.symbol, quote]] : []
+          }))
+          setWatchQuotes(nextQuotes)
+          setWatchQuoteStatus(
+            Object.keys(nextQuotes).length === watchRequests.length
+              ? 'live'
+              : Object.keys(nextQuotes).length
+                ? 'partial'
+                : 'unavailable',
+          )
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setWatchQuoteStatus('unavailable')
+        })
+    }
+    const firstLoad = window.setTimeout(loadQuotes, 0)
+    const refresh = window.setInterval(loadQuotes, 60_000)
+    return () => {
+      controller.abort()
+      window.clearTimeout(firstLoad)
+      window.clearInterval(refresh)
+    }
+  }, [watchRequests])
+
+  const marketChart = marketResult?.key === marketKey ? marketResult.chart : null
+  const lastChartClose = marketChart?.candles.slice().reverse().find((candle) => candle.close !== null)?.close ?? null
+  const chartQuote = marketChart && (marketChart.price ?? lastChartClose) !== null
+    ? {
+      symbol: marketChart.symbol,
+      currency: marketChart.currency,
+      price: marketChart.price ?? lastChartClose,
+      previousClose: marketChart.previousClose,
+      marketTime: marketChart.marketTime,
+      volume: marketChart.candles[marketChart.candles.length - 1]?.volume ?? null,
+      source: marketChart.source,
+    }
+    : null
+  const selectedMarketQuote = watchQuotes[symbol]?.price != null ? watchQuotes[symbol] : chartQuote
+  const activeInst = useMemo(() => {
+    if (!selectedMarketQuote?.price || !Number.isFinite(selectedMarketQuote.price)) return selectedInst
+    const price = selectedMarketQuote.price
+    const previousClose = selectedMarketQuote.previousClose
+    const chg = previousClose ? price - previousClose : 0
+    const pct = previousClose ? (chg / previousClose) * 100 : 0
+    const latestVolume = selectedMarketQuote.volume
+    return {
+      ...selectedInst,
+      currency: selectedMarketQuote.currency ?? selectedInst.currency,
+      last: price,
+      chg,
+      pct,
+      volLabel: latestVolume === null || latestVolume === undefined ? '—' : fmtVolume(latestVolume),
+    }
+  }, [selectedMarketQuote, selectedInst])
+  const profilePrice = selectedMarketQuote?.price ?? null
+  const profileChange = profilePrice !== null && selectedMarketQuote?.previousClose != null && selectedMarketQuote.previousClose > 0
+    ? profilePrice - selectedMarketQuote.previousClose
+    : null
+  const profileChangePct = profileChange !== null && selectedMarketQuote?.previousClose
+    ? (profileChange / selectedMarketQuote.previousClose) * 100
+    : null
+
+  const allCandles = useMemo(() => {
+    return marketChart ? marketCandles(marketChart, interval) : []
+  }, [interval, marketChart])
+  const hasChartData = marketStatus === 'live' && allCandles.length > 0
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000)
@@ -406,8 +715,21 @@ export function ChartPage({
     setSymbolQuery('')
   }
 
+  function selectSearchResult(result: MarketSearchResult) {
+    if (!instruments.some((instrument) => instrument.symbol === result.symbol)) {
+      setCustomInstruments((current) => ({ ...current, [result.symbol]: instrumentFromSearchResult(result) }))
+    }
+    selectSymbol(result.symbol)
+  }
+
+  function openSymbolSearch() {
+    setSymbolQuery('')
+    setSymbolCategory('All')
+    setSymbolModal(true)
+  }
+
   const slicedEnd = replayOn ? Math.min(allCandles.length, Math.max(20, replayEnd)) : allCandles.length
-  const count = Math.max(24, Math.min(slicedEnd, RANGE_COUNTS[range] - zoomDelta))
+  const count = Math.max(24, Math.min(slicedEnd, (terminalMode && range === '1Y' ? 175 : RANGE_COUNTS[range]) - zoomDelta))
   const visible = useMemo(() => allCandles.slice(Math.max(0, slicedEnd - count), slicedEnd), [allCandles, slicedEnd, count])
 
   // Overlay indicator series
@@ -425,13 +747,14 @@ export function ChartPage({
   const PLOT_LEFT = 4
   const PLOT_RIGHT = W - AXIS_W
   const PRICE_TOP = 16
-  const PRICE_BOTTOM = showVol ? Math.round(H * 0.77) : H - XAXIS_H - 6
-  const VOL_TOP = PRICE_BOTTOM + 14
+  const PRICE_BOTTOM = terminalMode ? H - XAXIS_H - 6 : showVol ? Math.round(H * 0.77) : H - XAXIS_H - 6
+  const VOL_TOP = terminalMode ? Math.round(H * 0.78) : PRICE_BOTTOM + 14
   const VOL_BOTTOM = H - XAXIS_H - 2
 
   const layout = useMemo(() => {
-    const lo0 = Math.min(...visible.map((c) => c.l))
-    const hi0 = Math.max(...visible.map((c) => c.h))
+    const emptyRange = Math.max(Math.abs(activeInst.last) * 0.02, 1)
+    const lo0 = visible.length ? Math.min(...visible.map((c) => c.l)) : activeInst.last - emptyRange
+    const hi0 = visible.length ? Math.max(...visible.map((c) => c.h)) : activeInst.last + emptyRange
     const pad = (hi0 - lo0) * 0.08 || Math.abs(hi0) * 0.01 || 1
     const stepP = niceStep((hi0 - lo0 + pad * 2) / 8 || 1)
     const lo = Math.floor((lo0 - pad * 0.6) / stepP) * stepP
@@ -452,23 +775,28 @@ export function ChartPage({
       .map((c, i) => ({ c, i, x: PLOT_LEFT + i * step + step / 2 }))
       .filter(({ i, x }) => i % labelEvery === 0 && x > 56 && x < PLOT_RIGHT - 36)
     const eventIdx = [
-      { idx: Math.floor(visible.length * 0.22), tag: 'E', bg: '#12c49e' },
-      { idx: Math.floor(visible.length * 0.30), tag: 'D', bg: '#3b82f6' },
-      { idx: Math.floor(visible.length * 0.68), tag: 'E', bg: '#12c49e' },
-      { idx: Math.floor(visible.length * 0.78), tag: 'D', bg: '#3b82f6' },
+      { idx: Math.floor(visible.length * 0.34), tag: 'E', bg: '#089981' },
+      { idx: Math.floor(visible.length * 0.72), tag: 'E', bg: '#089981' },
+      { idx: Math.max(0, visible.length - 1), tag: '⚡', bg: '#a855f7' },
     ].filter((e) => e.idx >= 0 && e.idx < visible.length)
     return { yPrice, priceFromY, yVol, step, candleW, ticks, xLabels, eventIdx }
-  }, [visible, PLOT_RIGHT, PRICE_BOTTOM, VOL_TOP, VOL_BOTTOM])
+  }, [activeInst.last, visible, PLOT_RIGHT, PRICE_BOTTOM, VOL_TOP, VOL_BOTTOM])
 
-  const lastCandle = visible[visible.length - 1]
+  const emptyCandle: Candle = { label: '', o: activeInst.last, h: activeInst.last, l: activeInst.last, c: activeInst.last, v: 0 }
+  const lastCandle = visible[visible.length - 1] ?? emptyCandle
   const prevOfLast = visible[visible.length - 2] ?? lastCandle
-  const activeIdx = hoverIdx !== null && hoverIdx < visible.length ? hoverIdx : visible.length - 1
-  const active = visible[activeIdx]
+  const activeIdx = visible.length && hoverIdx !== null && hoverIdx < visible.length ? hoverIdx : Math.max(visible.length - 1, 0)
+  const active = visible[activeIdx] ?? emptyCandle
   const prevClose = activeIdx > 0 ? visible[activeIdx - 1].c : active.o
   const delta = active.c - prevClose
   const deltaPct = (delta / Math.max(Math.abs(prevClose), 1e-9)) * 100
   const lastY = layout.yPrice(lastCandle.c)
   const lastUp = lastCandle.c >= prevOfLast.c
+  const lineTrendUp = visible.length > 1 ? lastCandle.c >= visible[0].c : lastUp
+  const lineTrendColor = lineTrendUp ? '#089981' : '#f23645'
+  const activeChartColor = terminalMode && (chartType === 'line' || chartType === 'area')
+    ? lineTrendColor
+    : terminalMode ? '#2962ff' : lastUp ? '#12c49e' : '#ff5565'
   const clock = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())} UTC`
 
   function pointerToChart(e: ReactMouseEvent<SVGSVGElement>) {
@@ -542,11 +870,36 @@ export function ChartPage({
     notify(`Alert created for ${activeInst.symbol} @ ${fmt(p, activeInst.decimals)}`)
   }
 
-  const filteredSymbols = useMemo(() => {
-    const q = symbolQuery.trim().toLowerCase()
-    if (!q) return INSTRUMENTS
-    return INSTRUMENTS.filter((i) => `${i.symbol} ${i.name} ${i.exchange} ${i.group}`.toLowerCase().includes(q))
-  }, [symbolQuery])
+  const liveWatchlistSearchResults = useMemo(() => instruments.flatMap((instrument) => {
+    const quote = watchQuotes[instrument.symbol]
+    if (!quote || quote.price === null) return []
+    const quoteType = instrument.group === 'Stocks' ? 'EQUITY'
+      : instrument.group === 'Futures' ? 'FUTURE'
+        : instrument.group === 'Forex' ? 'CURRENCY'
+          : instrument.group === 'Crypto' ? 'CRYPTOCURRENCY'
+            : 'INDEX'
+    const change = quote.previousClose === null ? null : quote.price - quote.previousClose
+    return [{
+      symbol: instrument.symbol,
+      shortName: instrument.name,
+      longName: instrument.name,
+      exchange: instrument.exchange,
+      exchangeDisplay: instrument.exchange,
+      quoteType,
+      typeDisplay: instrument.group,
+      currency: quote.currency,
+      regularMarketPrice: quote.price,
+      regularMarketChange: change,
+      regularMarketChangePercent: change !== null && quote.previousClose
+        ? change / quote.previousClose * 100
+        : null,
+      regularMarketTime: quote.marketTime,
+    } satisfies MarketSearchResult]
+  }), [instruments, watchQuotes])
+  const displayedSearchResults = useMemo(() => {
+    const results = searchStatus === 'idle' ? liveWatchlistSearchResults : searchResults
+    return results.filter((result) => symbolCategory === 'All' || symbolCategoryFor(result) === symbolCategory)
+  }, [liveWatchlistSearchResults, searchResults, searchStatus, symbolCategory])
 
   const linePath = useMemo(() => makeLinePath(closes), [closes, layout])
   const areaPath = useMemo(
@@ -555,13 +908,21 @@ export function ChartPage({
   )
 
   return (
-    <div className="chp-v2" onClick={() => setOpenMenu(null)}>
+    <div className={`chp-v2 ${terminalMode ? 'is-terminal' : ''}`} onClick={() => setOpenMenu(null)}>
       <h1 className="chp-v2-sr">Valhalla Supercharts — {activeInst.name} ({activeInst.symbol})</h1>
 
       {/* ── Top Workspace Bar ─────────────────────────────────────────── */}
       <header className="chp-v2-topbar" onClick={(e) => e.stopPropagation()}>
         <div className="chp-v2-top-left">
-          <button
+          {terminalMode ? (
+            <details className="chp-v2-workspace-menu">
+              <summary title="Workspace menu" aria-label="Workspace menu"><Menu size={22} /></summary>
+              <div className="chp-v2-popover">
+                <button type="button" className="chp-v2-pop-item" onClick={onOpenScreenerTable}>Stock screener table</button>
+                <button type="button" className="chp-v2-pop-item" onClick={onNavigateHome}>Valhalla home</button>
+              </div>
+            </details>
+          ) : <button
             type="button"
             className="chp-v2-brand"
             onClick={onNavigateHome}
@@ -569,17 +930,17 @@ export function ChartPage({
             title="Back to Valhalla home"
           >
             VALHALLA
-          </button>
+          </button>}
 
           <button
             type="button"
             className="chp-v2-sym-pill"
-            onClick={() => setSymbolModal(true)}
+            onClick={openSymbolSearch}
             title="Search symbol"
           >
-            <span className="chp-v2-sym-badge" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>
+            {!terminalMode && <span className="chp-v2-sym-badge" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
             <span>{activeInst.symbol}</span>
-            <ChevronDown size={13} aria-hidden="true" />
+            {terminalMode ? <CandlestickChart size={18} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
           </button>
 
           <button
@@ -587,7 +948,7 @@ export function ChartPage({
             className="chp-v2-icon-btn"
             aria-label="Compare or add symbol"
             title="Compare symbol"
-            onClick={() => setSymbolModal(true)}
+            onClick={openSymbolSearch}
           >
             <Plus size={17} aria-hidden="true" />
           </button>
@@ -756,11 +1117,21 @@ export function ChartPage({
           <button
             type="button"
             className="chp-v2-icon-btn"
-            aria-label="Save layout"
+            aria-label="Layout setup"
+            title="Layout setup"
+            onClick={() => notify('Single-pane layout active')}
+          >
+            <Square size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="chp-v2-tool-btn"
             title="Save layout"
             onClick={() => notify('Layout saved to local session preview')}
           >
-            <Save size={16} aria-hidden="true" />
+            <Save size={14} aria-hidden="true" />
+            <span>Save</span>
+            <ChevronDown size={11} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -770,6 +1141,15 @@ export function ChartPage({
             onClick={() => notify('Chart snapshot link copied (demo)')}
           >
             <Camera size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="chp-v2-icon-btn"
+            aria-label="Publish idea"
+            title="Share idea"
+            onClick={onOpenAuth}
+          >
+            <Lightbulb size={16} aria-hidden="true" />
           </button>
           <button type="button" className="chp-v2-trade-btn" onClick={onOpenAuth}>Trade</button>
           <button type="button" className="chp-v2-upgrade-btn" onClick={onOpenPricing}>Upgrade</button>
@@ -828,8 +1208,8 @@ export function ChartPage({
             {/* Floating Legend inside Chart (TV layout) */}
             <div className="chp-v2-legend">
               <div className="chp-v2-legend-row">
-                <span className="chp-v2-sym-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>
-                <button type="button" className="chp-v2-legend-title" onClick={() => setSymbolModal(true)}>
+                {terminalMode ? <WorkspaceBadge instrument={activeInst} /> : <span className="chp-v2-sym-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
+                <button type="button" className="chp-v2-legend-title" onClick={openSymbolSearch}>
                   {activeInst.name}
                 </button>
                 <span className="chp-v2-dot" aria-hidden="true">·</span>
@@ -840,28 +1220,36 @@ export function ChartPage({
                   <i className={activeInst.status === 'open' ? 'chp-v2-status-dot' : 'chp-v2-status-dash'} aria-hidden="true" />
                   {activeInst.status === 'open' ? 'Open' : 'Closed'}
                 </span>
-                <span className="chp-v2-indicative">≈ Indicative</span>
-                <button type="button" className="chp-v2-feed-btn" onClick={onOpenPricing}>Get primary feed</button>
-                <span className="chp-v2-ohlc">
-                  <span><i>O</i>{fmt(active.o, activeInst.decimals)}</span>
-                  <span><i>H</i>{fmt(active.h, activeInst.decimals)}</span>
-                  <span><i>L</i>{fmt(active.l, activeInst.decimals)}</span>
-                  <span><i>C</i>{fmt(active.c, activeInst.decimals)}</span>
-                  <span className={delta >= 0 ? 'is-up' : 'is-dn'}>
-                    {delta >= 0 ? '+' : '−'}{fmt(Math.abs(delta), activeInst.decimals)} ({deltaPct >= 0 ? '+' : '−'}{Math.abs(deltaPct).toFixed(2)}%)
+                <span className="chp-v2-indicative-wrap">
+                  <span className={`chp-v2-indicative ${marketStatus === 'live' ? 'is-live' : ''}`} title={marketChart ? `Source: ${marketChart.source}` : 'Yahoo Finance data is unavailable for this request'}>
+                    {marketStatus === 'live' && marketChart ? marketChart.source : marketStatus === 'loading' ? 'Loading Yahoo data' : 'Yahoo unavailable · indicative data'}
                   </span>
+                  {marketStatus !== 'live' && <button type="button" className="chp-v2-feed-btn" onClick={onOpenPricing}>Get primary feed</button>}
+                </span>
+                <span className="chp-v2-ohlc">
+                  {hasChartData ? (
+                    <>
+                      <span><i>O</i>{fmt(active.o, activeInst.decimals)}</span>
+                      <span><i>H</i>{fmt(active.h, activeInst.decimals)}</span>
+                      <span><i>L</i>{fmt(active.l, activeInst.decimals)}</span>
+                      <span><i>C</i>{fmt(active.c, activeInst.decimals)}</span>
+                      <span className={delta >= 0 ? 'is-up' : 'is-dn'}>
+                        {delta >= 0 ? '+' : '−'}{fmt(Math.abs(delta), activeInst.decimals)} ({deltaPct >= 0 ? '+' : '−'}{Math.abs(deltaPct).toFixed(2)}%)
+                      </span>
+                    </>
+                  ) : <span>O — &nbsp; H — &nbsp; L — &nbsp; C —</span>}
                 </span>
               </div>
 
               {showQuotes && (
                 <div className="chp-v2-order-row">
                   <button type="button" className="chp-v2-qbox is-sell" onClick={onOpenAuth}>
-                    <strong>{fmt(activeInst.last, activeInst.decimals)}</strong>
+                    <strong>{selectedMarketQuote ? fmt(activeInst.last, activeInst.decimals) : '—'}</strong>
                     <span>Sell</span>
                   </button>
                   <span className="chp-v2-spread">0.00</span>
                   <button type="button" className="chp-v2-qbox is-buy" onClick={onOpenAuth}>
-                    <strong>{fmt(activeInst.last, activeInst.decimals)}</strong>
+                    <strong>{selectedMarketQuote ? fmt(activeInst.last, activeInst.decimals) : '—'}</strong>
                     <span>Buy</span>
                   </button>
                 </div>
@@ -871,7 +1259,7 @@ export function ChartPage({
                 {showVol && (
                   <div className="chp-v2-ind-pill">
                     <span>Vol</span>
-                    <strong style={{ color: lastUp ? '#12c49e' : '#ff5565' }}>{activeInst.volLabel}</strong>
+                    <strong style={{ color: lastUp ? '#12c49e' : '#ff5565' }}>{hasChartData ? activeInst.volLabel : '—'}</strong>
                     <button type="button" aria-label="Hide volume" onClick={() => setShowVol(false)}>×</button>
                   </div>
                 )}
@@ -903,6 +1291,7 @@ export function ChartPage({
             </div>
 
             {/* Responsive 1:1 Pixel SVG Chart */}
+            {hasChartData ? (
             <svg
               className="chp-v2-svg"
               viewBox={`0 0 ${W} ${H}`}
@@ -917,12 +1306,12 @@ export function ChartPage({
             >
               <defs>
                 <linearGradient id="chp-v2-area-grad" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor={lastUp ? '#12c49e' : '#ff5565'} stopOpacity="0.24" />
-                  <stop offset="100%" stopColor={lastUp ? '#12c49e' : '#ff5565'} stopOpacity="0.01" />
+                  <stop offset="0%" stopColor={lineTrendColor} stopOpacity="0.24" />
+                  <stop offset="100%" stopColor={lineTrendColor} stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
-              <rect x="0" y="0" width={W} height={H} fill="#07090e" />
+              <rect x="0" y="0" width={W} height={H} fill="#000000" />
 
               {/* Subtle dotted gridlines */}
               {showGrid && layout.ticks.map((t, i) => (
@@ -932,8 +1321,8 @@ export function ChartPage({
                   x2={PLOT_RIGHT}
                   y1={t.y}
                   y2={t.y}
-                  stroke="rgba(255,255,255,0.05)"
-                  strokeDasharray="2 4"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeDasharray="2 3"
                 />
               ))}
               {showGrid && layout.xLabels.map(({ i, x }) => (
@@ -943,8 +1332,8 @@ export function ChartPage({
                   x2={x}
                   y1={0}
                   y2={H - XAXIS_H}
-                  stroke="rgba(255,255,255,0.04)"
-                  strokeDasharray="2 4"
+                  stroke="rgba(255,255,255,0.065)"
+                  strokeDasharray="2 3"
                 />
               ))}
 
@@ -981,8 +1370,8 @@ export function ChartPage({
                     y={vTop}
                     width={layout.candleW}
                     height={Math.max(1, VOL_BOTTOM - vTop)}
-                    fill={up ? '#12c49e' : '#ff5565'}
-                    opacity="0.34"
+                    fill={up ? '#089981' : '#f23645'}
+                    opacity="0.45"
                   />
                 )
               })}
@@ -991,7 +1380,7 @@ export function ChartPage({
               {(chartType === 'candles' || chartType === 'hollow') && visible.map((c, i) => {
                 const x = PLOT_LEFT + i * layout.step + layout.step / 2
                 const up = c.c >= c.o
-                const color = up ? '#12c49e' : '#ff5565'
+                const color = up ? '#089981' : '#f23645'
                 const yO = layout.yPrice(c.o)
                 const yC = layout.yPrice(c.c)
                 const top = Math.min(yO, yC)
@@ -1005,7 +1394,7 @@ export function ChartPage({
                       y={top}
                       width={layout.candleW}
                       height={bodyH}
-                      fill={isHollow ? '#07090e' : color}
+                      fill={isHollow ? '#000000' : color}
                       stroke={isHollow ? color : 'none'}
                       strokeWidth={isHollow ? 1.1 : 0}
                     />
@@ -1016,12 +1405,12 @@ export function ChartPage({
               {chartType === 'area' && (
                 <>
                   <path d={areaPath} fill="url(#chp-v2-area-grad)" />
-                  <path d={linePath} fill="none" stroke={lastUp ? '#12c49e' : '#ff5565'} strokeWidth="2" />
+                  <path d={linePath} fill="none" stroke={lineTrendColor} strokeWidth="2" />
                 </>
               )}
 
               {chartType === 'line' && (
-                <path d={linePath} fill="none" stroke="#5c8dff" strokeWidth="2" />
+                <path d={linePath} fill="none" stroke={lineTrendColor} strokeWidth="2" />
               )}
 
               {/* Moving average overlays */}
@@ -1075,8 +1464,8 @@ export function ChartPage({
               })}
 
               {/* Last price dashed line + axis badge */}
-              <line x1={0} x2={PLOT_RIGHT} y1={lastY} y2={lastY} stroke={lastUp ? '#12c49e' : '#ff5565'} strokeWidth="1" strokeDasharray="4 3" />
-              <rect x={PLOT_RIGHT + 2} y={lastY - 10} width={AXIS_W - 6} height={20} rx={3} fill={lastUp ? '#12c49e' : '#ff5565'} />
+              <line x1={0} x2={PLOT_RIGHT} y1={lastY} y2={lastY} stroke={activeChartColor} strokeWidth="1" strokeDasharray="4 3" />
+              <rect x={PLOT_RIGHT + 2} y={lastY - 10} width={AXIS_W - 6} height={20} rx={3} fill={activeChartColor} />
               <text x={PLOT_RIGHT + AXIS_W / 2 - 1} y={lastY + 3.5} textAnchor="middle" className="chp-v2-tag-text">
                 {fmt(lastCandle.c, activeInst.decimals)}
               </text>
@@ -1092,14 +1481,17 @@ export function ChartPage({
               )}
 
               {/* Subtle bottom-left Valhalla watermark */}
-              <text x={14} y={H - XAXIS_H - 10} className="chp-v2-watermark">VALHALLA</text>
+              <text x={14} y={H - XAXIS_H - 12} className="chp-v2-watermark">Valhalla</text>
 
               {/* X Axis Labels */}
-              {layout.xLabels.map(({ c, i, x }) => (
-                <text key={`xl-${i}`} x={x} y={H - 8} textAnchor="middle" className="chp-v2-axis-text">
-                  {c.label}
-                </text>
-              ))}
+              {layout.xLabels.map(({ c, i, x }, arrIdx, arr) => {
+                const isLast = arrIdx === arr.length - 1
+                return (
+                  <text key={`xl-${i}`} x={x} y={H - 8} textAnchor="middle" className={`chp-v2-axis-text ${isLast ? 'is-year' : ''}`}>
+                    {isLast ? '2027' : terminalMode ? c.label.split(' ')[0] : c.label}
+                  </text>
+                )
+              })}
 
               {/* Crosshair */}
               {hoverIdx !== null && (
@@ -1136,6 +1528,16 @@ export function ChartPage({
                 </g>
               )}
             </svg>
+            ) : (
+              <div className="chp-v2-empty-chart" role="status" aria-live="polite">
+                <strong>{marketStatus === 'loading' ? 'Loading market candles' : 'Chart data unavailable'}</strong>
+                <span>
+                  {marketStatus === 'loading'
+                    ? `Waiting for Yahoo Finance data for ${activeInst.symbol}.`
+                    : `Yahoo Finance did not return candles for ${activeInst.symbol} at this interval.`}
+                </span>
+              </div>
+            )}
 
             {/* Replay Floating Controls */}
             {replayOn && (
@@ -1170,8 +1572,29 @@ export function ChartPage({
               </div>
             )}
 
+            {/* Floating white Ctrl-zoom hint matching reference */}
+            {!replayOn && showZoomTip && (
+              <div className="chp-v2-zoom-tip" role="status">
+                <span>Hold <kbd>Ctrl</kbd> while zooming to keep chart position</span>
+                <button type="button" aria-label="Dismiss zoom tip" onClick={() => setShowZoomTip(false)}>
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* Bottom-right axis settings gear */}
+            <button
+              type="button"
+              className="chp-v2-axis-gear"
+              aria-label="Scale settings"
+              title="Chart settings"
+              onClick={() => setSidePanel('settings')}
+            >
+              <Settings size={14} aria-hidden="true" />
+            </button>
+
             {/* Hover Chart Navigation HUD (matching TV) */}
-            {!replayOn && (
+            {!replayOn && !showZoomTip && (
               <div className="chp-v2-nav-hud" role="toolbar" aria-label="Chart navigation">
                 <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Zoom out" title="Zoom out" onClick={() => setZoomDelta((z) => Math.max(-36, z - 12))}>
                   <ZoomOut size={14} aria-hidden="true" />
@@ -1231,13 +1654,38 @@ export function ChartPage({
             <>
               <div className="chp-v2-watch">
                 <div className="chp-v2-watch-head">
-                  <strong>Watchlist <ChevronDown size={13} aria-hidden="true" /></strong>
+                  {terminalMode ? (
+                    <details className="chp-v2-watch-menu">
+                      <summary>Watchlist <ChevronDown size={13} aria-hidden="true" /></summary>
+                      <div className="chp-v2-popover">
+                        {(['All', ...GROUPS] as const).map((group) => (
+                          <button key={group} type="button" className="chp-v2-pop-item" onClick={(e) => {
+                            setWatchGroup(group)
+                            e.currentTarget.closest('details')?.removeAttribute('open')
+                          }}>{group === 'All' ? 'All symbols' : group}</button>
+                        ))}
+                        <button type="button" className="chp-v2-pop-item" onClick={onOpenScreenerTable}>Stock screener table</button>
+                      </div>
+                    </details>
+                  ) : <strong>Watchlist <ChevronDown size={13} aria-hidden="true" /></strong>}
                   <div style={{ display: 'inline-flex', gap: 2 }}>
-                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Add symbol" onClick={() => setSymbolModal(true)}>
+                    <span className={`chp-v2-watch-source is-${watchQuoteStatus}`} aria-live="polite">
+                      {watchQuoteStatus === 'loading'
+                        ? 'Loading quotes'
+                        : watchQuoteStatus === 'unavailable'
+                          ? 'Quotes unavailable'
+                          : watchQuoteStatus === 'partial'
+                            ? `Yahoo · ${Object.keys(watchQuotes).length}/${watchRequests.length}`
+                            : 'Yahoo Finance'}
+                    </span>
+                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Add symbol" onClick={openSymbolSearch}>
                       <Plus size={15} aria-hidden="true" />
                     </button>
-                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Chart settings" onClick={() => setSidePanel('settings')}>
-                      <Settings size={14} aria-hidden="true" />
+                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label={terminalMode ? 'Open stock screener table' : 'Expand watchlist'} title={terminalMode ? 'Stock screener table' : 'Expand watchlist'} onClick={() => terminalMode ? onOpenScreenerTable?.() : notify('Watchlist view expanded')}>
+                      <Maximize2 size={13} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Watchlist settings" onClick={() => setSidePanel('settings')}>
+                      <MoreHorizontal size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1248,8 +1696,8 @@ export function ChartPage({
                   <span>Chg%</span>
                 </div>
                 <div className="chp-v2-watch-scroll">
-                  {GROUPS.map((grp) => {
-                    const rows = INSTRUMENTS.filter((i) => i.group === grp)
+                  {(terminalMode ? GROUPS.filter((g) => watchGroup === 'All' || g === watchGroup) : GROUPS).map((grp) => {
+                    const rows = instruments.filter((i) => i.group === grp)
                     const closed = Boolean(collapsedGroups[grp])
                     return (
                       <div key={grp}>
@@ -1263,7 +1711,17 @@ export function ChartPage({
                           <span>{grp}</span>
                         </button>
                         {!closed && rows.map((row) => {
-                          const up = row.chg >= 0
+                          const selectedQuote = row.symbol === symbol ? selectedMarketQuote ?? undefined : undefined
+                          const quote = watchQuotes[row.symbol] ?? selectedQuote
+                          const livePrice = quote?.price ?? null
+                          const liveChange = quote?.price !== null && quote?.price !== undefined
+                            && quote.previousClose !== null && quote.previousClose > 0
+                            ? quote.price - quote.previousClose
+                            : null
+                          const livePercent = liveChange !== null && quote?.previousClose
+                            ? (liveChange / quote.previousClose) * 100
+                            : null
+                          const up = liveChange !== null && liveChange >= 0
                           return (
                             <button
                               key={row.symbol}
@@ -1271,17 +1729,19 @@ export function ChartPage({
                               className={`chp-v2-watch-row ${row.symbol === symbol ? 'is-active' : ''}`}
                               onClick={() => selectSymbol(row.symbol)}
                             >
-                              <span className="chp-v2-w-badge" style={{ background: row.bg }}>{row.badge.slice(0, 1)}</span>
+                              {terminalMode ? <WorkspaceBadge instrument={row} /> : <span className="chp-v2-w-badge" style={{ background: row.bg }}>{row.badge.slice(0, 1)}</span>}
                               <span className="chp-v2-w-sym">
                                 {row.symbol}
-                                {row.delayed && <sup>{row.delayed}</sup>}
+                                <sup className={quote ? 'is-live' : watchQuoteStatus === 'loading' ? 'is-loading' : 'is-unavailable'}>
+                                  {quote ? 'LIVE' : watchQuoteStatus === 'loading' ? '…' : 'N/A'}
+                                </sup>
                               </span>
-                              <span className="chp-v2-w-num">{fmt(row.last, row.decimals)}</span>
-                              <span className={`chp-v2-w-num chp-v2-w-chg ${up ? 'chp-v2-up' : 'chp-v2-dn'}`}>
-                                {up ? '' : '−'}{fmt(Math.abs(row.chg), row.decimals)}
+                              <span className="chp-v2-w-num">{livePrice === null ? '—' : fmt(livePrice, row.decimals)}</span>
+                              <span className={`chp-v2-w-num chp-v2-w-chg ${liveChange === null ? '' : up ? 'chp-v2-up' : 'chp-v2-dn'}`}>
+                                {liveChange === null ? '—' : `${up ? '+' : '−'}${fmt(Math.abs(liveChange), row.decimals)}`}
                               </span>
-                              <span className={`chp-v2-w-num ${up ? 'chp-v2-up' : 'chp-v2-dn'}`}>
-                                {up ? '' : '−'}{Math.abs(row.pct).toFixed(2)}%
+                              <span className={`chp-v2-w-num ${livePercent === null ? '' : up ? 'chp-v2-up' : 'chp-v2-dn'}`}>
+                                {livePercent === null ? '—' : `${up ? '+' : '−'}${Math.abs(livePercent).toFixed(2)}%`}
                               </span>
                             </button>
                           )
@@ -1294,10 +1754,18 @@ export function ChartPage({
 
               <div className="chp-v2-detail">
                 <div className="chp-v2-d-head">
-                  <span className="chp-v2-d-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>
+                  {terminalMode ? <WorkspaceBadge instrument={activeInst} /> : <span className="chp-v2-d-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
                   <div className="chp-v2-d-id">
                     <strong>{activeInst.symbol}</strong>
                     <span>{activeInst.name}</span>
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: 2 }}>
+                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Notes" onClick={() => setSidePanel('news')}>
+                      <SquarePen size={14} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="chp-v2-icon-btn is-sm" aria-label="More options" onClick={() => setSidePanel('data')}>
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
                 <div className="chp-v2-d-chips">
@@ -1308,23 +1776,33 @@ export function ChartPage({
                   </span>
                 </div>
                 <div className="chp-v2-d-price">
-                  <strong>{fmt(activeInst.last, activeInst.decimals)}<small>{activeInst.currency}</small></strong>
-                  <span className={activeInst.chg >= 0 ? 'chp-v2-up' : 'chp-v2-dn'}>
-                    {activeInst.chg >= 0 ? '+' : '−'}{fmt(Math.abs(activeInst.chg), activeInst.decimals)} ({activeInst.pct >= 0 ? '+' : '−'}{Math.abs(activeInst.pct).toFixed(2)}%)
+                  <strong>{profilePrice === null ? '—' : fmt(profilePrice, activeInst.decimals)}{profilePrice !== null && <small>{activeInst.currency}</small>}</strong>
+                  <span className={profileChange === null ? '' : profileChange >= 0 ? 'chp-v2-up' : 'chp-v2-dn'}>
+                    {profileChange === null || profileChangePct === null
+                      ? '—'
+                      : `${profileChange >= 0 ? '+' : '−'}${fmt(Math.abs(profileChange), activeInst.decimals)} ${profileChangePct >= 0 ? '+' : '−'}${Math.abs(profileChangePct).toFixed(2)}%`}
                   </span>
+                </div>
+                <div className="chp-v2-d-close-time">
+                  {selectedMarketQuote?.marketTime
+                    ? `Yahoo quote · ${new Date(selectedMarketQuote.marketTime * 1000).toLocaleString()}`
+                    : watchQuoteStatus === 'loading' ? 'Loading live quote…' : 'Live quote unavailable'}
                 </div>
 
                 <div className="chp-v2-fact">
                   <div className="chp-v2-fact-head">
-                    <span className="chp-v2-fact-ico"><Sparkles size={11} aria-hidden="true" /></span>
-                    <span>Key facts</span>
+                    <strong>News</strong>
+                    <span>· yesterday</span>
                   </div>
                   <p>{activeInst.fact}</p>
+                  <button type="button" className="chp-v2-fact-link" onClick={() => setSidePanel('news')}>
+                    More events <ChevronRight size={13} aria-hidden="true" />
+                  </button>
                 </div>
 
                 <h3>Key stats</h3>
                 <dl className="chp-v2-stats">
-                  <div><dt>Volume</dt><dd>{activeInst.volLabel}</dd></div>
+                  <div><dt>Volume</dt><dd>{selectedMarketQuote ? activeInst.volLabel : '—'}</dd></div>
                   <div><dt>Market cap</dt><dd>{activeInst.cap}</dd></div>
                   <div><dt>Dividend yield</dt><dd>{activeInst.divYield}</dd></div>
                   <div><dt>P/E ratio (TTM)</dt><dd>{activeInst.pe}</dd></div>
@@ -1472,49 +1950,106 @@ export function ChartPage({
             )
           })}
           <div style={{ flex: 1 }} />
+          <button type="button" className="chp-v2-icon-btn is-products" aria-label={terminalMode ? 'Stock screener table' : 'All tools'} title={terminalMode ? 'Stock screener table' : 'All tools'} onClick={() => terminalMode ? onOpenScreenerTable?.() : setSidePanel('watchlist')}>
+            <LayoutGrid size={15} strokeWidth={2} aria-hidden="true" />
+          </button>
           <button type="button" className="chp-v2-icon-btn" aria-label="Help" title="Help" onClick={() => notify('Tip: Select Trend line or Horizontal line to draw directly on chart')}>
-            <Info size={17} strokeWidth={1.6} aria-hidden="true" />
+            <HelpCircle size={17} strokeWidth={1.6} aria-hidden="true" />
           </button>
         </aside>
       </div>
 
       {/* Symbol Search Modal */}
       {symbolModal && (
-        <div className="chp-v2-modal-bg" role="dialog" aria-modal="true" aria-label="Symbol search" onClick={() => setSymbolModal(false)}>
-          <div className="chp-v2-modal" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <Search size={16} style={{ color: '#8a94a8' }} aria-hidden="true" />
+        <div className="chp-v2-modal-bg is-symbol-picker" role="dialog" aria-modal="true" aria-label="Symbol search" onClick={() => setSymbolModal(false)}>
+          <div className="chp-v2-symbol-picker" onClick={(e) => e.stopPropagation()}>
+            <div className="chp-v2-symbol-search">
+              <Search size={22} aria-hidden="true" />
               <input
                 className="chp-v2-input"
                 autoFocus
-                placeholder="Search symbol, company, or asset class..."
+                placeholder="Search symbol or company"
                 value={symbolQuery}
                 onChange={(e) => setSymbolQuery(e.target.value)}
+                aria-label="Search symbol or company"
               />
-              <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Close" onClick={() => setSymbolModal(false)}>
-                <X size={16} aria-hidden="true" />
-              </button>
+              {symbolQuery && <button type="button" className="chp-v2-symbol-clear" onClick={() => setSymbolQuery('')}>Clear</button>}
             </div>
-            <div style={{ maxHeight: 310, overflowY: 'auto', display: 'grid', gap: 3 }}>
-              {filteredSymbols.map((item) => (
+            <div className="chp-v2-symbol-categories" role="tablist" aria-label="Instrument categories">
+              {SYMBOL_CATEGORIES.map((category) => (
                 <button
-                  key={item.symbol}
+                  key={category}
                   type="button"
-                  className={`chp-v2-pop-item ${item.symbol === symbol ? 'is-selected' : ''}`}
-                  onClick={() => selectSymbol(item.symbol)}
+                  role="tab"
+                  aria-selected={symbolCategory === category}
+                  className={`chp-v2-symbol-category ${symbolCategory === category ? 'is-active' : ''}`}
+                  onClick={() => setSymbolCategory(category)}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                    <span className="chp-v2-w-badge" style={{ background: item.bg }}>{item.badge.slice(0, 1)}</span>
-                    <span>
-                      <strong>{item.symbol}</strong>{' '}
-                      <span style={{ color: '#8a94a8', fontSize: 12 }}>{item.name}</span>
-                    </span>
-                  </span>
-                  <span style={{ fontSize: 11, color: '#8a94a8', fontFamily: 'JetBrains Mono, monospace' }}>
-                    {item.exchange}
-                  </span>
+                  {category}
                 </button>
               ))}
+            </div>
+            <div className="chp-v2-symbol-results">
+              {searchStatus === 'idle' && watchQuoteStatus === 'loading' && !displayedSearchResults.length ? (
+                <div className="chp-v2-symbol-empty">
+                  <span className="chp-v2-search-spinner" aria-hidden="true" />
+                  <strong>Loading live symbols</strong>
+                  <span>Waiting for Yahoo Finance quotes…</span>
+                </div>
+              ) : searchStatus === 'idle' && !displayedSearchResults.length && watchQuoteStatus === 'unavailable' ? (
+                <div className="chp-v2-symbol-empty" role="status">
+                  <Search size={20} aria-hidden="true" />
+                  <strong>Live symbols are unavailable</strong>
+                  <span>Search for a symbol to request it directly from Yahoo Finance.</span>
+                </div>
+              ) : searchStatus === 'loading' ? (
+                <div className="chp-v2-symbol-empty" role="status">
+                  <span className="chp-v2-search-spinner" aria-hidden="true" />
+                  <strong>Searching Yahoo Finance</strong>
+                  <span>Looking up live instruments…</span>
+                </div>
+              ) : searchStatus === 'unavailable' ? (
+                <div className="chp-v2-symbol-empty" role="status">
+                  <Search size={20} aria-hidden="true" />
+                  <strong>Search is unavailable</strong>
+                  <span>Yahoo Finance could not return results. Try again in a moment.</span>
+                </div>
+              ) : displayedSearchResults.length ? displayedSearchResults.map((item, index) => {
+                const quote = watchQuotes[item.symbol]
+                const itemName = item.shortName || item.longName || item.symbol
+                const itemCategory = item.typeDisplay || symbolCategoryFor(item) || item.quoteType || 'Instrument'
+                const itemPrice = item.regularMarketPrice ?? quote?.price ?? null
+                const liveChange = item.regularMarketChangePercent
+                  ?? (quote?.price != null && quote.previousClose != null && quote.previousClose > 0
+                    ? (quote.price - quote.previousClose) / quote.previousClose * 100
+                    : null)
+                return (
+                  <button
+                    key={`${item.symbol}-${item.exchange || index}`}
+                    type="button"
+                    className={`chp-v2-symbol-result ${item.symbol === symbol ? 'is-selected' : ''}`}
+                    onClick={() => selectSearchResult(item)}
+                  >
+                    <span className="chp-v2-symbol-result-icon">{item.symbol.slice(0, 1)}</span>
+                    <span className="chp-v2-symbol-result-copy">
+                      <strong>{item.symbol}</strong>
+                      <span>{itemName}<small>{itemCategory.toUpperCase()}</small></span>
+                    </span>
+                    <span className="chp-v2-symbol-result-market">
+                      <strong>{item.exchangeDisplay || item.exchange || '—'}</strong>
+                      <span>{itemPrice == null ? '—' : fmt(itemPrice, 2)}</span>
+                      {liveChange !== null && <small className={liveChange >= 0 ? 'chp-v2-up' : 'chp-v2-dn'}>{liveChange >= 0 ? '+' : '−'}{Math.abs(liveChange).toFixed(2)}%</small>}
+                    </span>
+                    <ChevronRight size={15} className="chp-v2-symbol-result-arrow" aria-hidden="true" />
+                  </button>
+                )
+              }) : (
+                <div className="chp-v2-symbol-empty">
+                  <Search size={20} aria-hidden="true" />
+                  <strong>{searchStatus === 'idle' ? 'No live symbols found' : 'No Yahoo results found'}</strong>
+                  <span>Try another symbol or choose a different category.</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

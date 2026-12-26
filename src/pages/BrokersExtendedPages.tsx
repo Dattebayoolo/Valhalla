@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { ArrowRight, Award, Check, ChevronRight, ShieldCheck, Star, Trophy } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
-import footerRocketImg from '../assets/footer-rocket.jpg'
+import { ArrowRight, Check, ChevronRight, Star, Trophy } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { BROKERS } from '../data/marketData'
 import { AWARD_CATEGORIES, BROKER_COMPARE_SPECS } from '../data/navbarPagesData'
 import './navbarPages.css'
@@ -32,22 +31,17 @@ export function BrokerComparePage({ onNavigate }: { onNavigate: (hash: string) =
   ]
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
+    <main id="main-content" className="lp-page product-terminal broker-terminal">
+      <ProductPageHeader title="Compare brokers">
           <nav className="lp-breadcrumb" aria-label="Breadcrumb">
             <a href="#/brokers" onClick={(e) => { e.preventDefault(); onNavigate('#/brokers') }}>Brokers</a>
             <ChevronRight size={13} aria-hidden="true" />
             <strong>Compare</strong>
           </nav>
-          <h1>Compare brokers.</h1>
-          <p className="lp-hero-sub">
+          <p className="broker-page-description">
             Select up to four verified partners to compare fees, spreads, regulation, and platform coverage side by side.
           </p>
-          <div className="tv-pill-tabs" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 26, marginBottom: 0 }}>
+          <div className="tv-pill-tabs">
             {COMPARE_NAMES.map((name) => {
               const active = selected.includes(name)
               return (
@@ -67,8 +61,7 @@ export function BrokerComparePage({ onNavigate }: { onNavigate: (hash: string) =
           <div className="lp-muted" style={{ marginTop: 12, fontSize: 13 }}>
             Comparing <strong style={{ color: '#ffffff' }}>{selected.length}</strong> of 4 max brokers
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -142,29 +135,19 @@ export function BrokerAwardsPage({ onNavigate }: { onNavigate: (hash: string) =>
   const [votes, setVotes] = useState<Record<string, string>>({})
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={footerRocketImg} alt="" className="lp-hero-bg lp-hero-bg--rocket" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Award size={13} aria-hidden="true" />
-            <span>Community voted</span>
-          </div>
-          <h1>Broker Awards.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal broker-terminal">
+      <ProductPageHeader title="Broker Awards">
+          <p className="broker-page-description">
             Celebrating the multi-asset brokerages recognized by traders for execution quality, reliability, and transparent pricing.
           </p>
-          <div className="tv-pill-tabs" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
+          <div className="tv-pill-tabs">
             {['2026', '2025', '2024', '2023'].map((y) => (
               <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-active' : ''} onClick={() => setYear(y)}>
                 {y}
               </button>
             ))}
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -249,18 +232,9 @@ export function TradingSpacePage({
   onOpenAuth: () => void
 }) {
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <ShieldCheck size={13} aria-hidden="true" />
-            <span>Direct chart execution</span>
-          </div>
-          <h1>Welcome to the trading space.</h1>
-          <p className="lp-hero-sub">
+    <main id="main-content" className="lp-page product-terminal broker-terminal">
+      <ProductPageHeader title="Trading space">
+          <p className="broker-page-description">
             Practice risk-free with simulated paper fills or connect verified brokers to place orders directly from Supercharts.
           </p>
           <div className="lp-hero-actions">
@@ -271,8 +245,7 @@ export function TradingSpacePage({
               Explore brokers <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">

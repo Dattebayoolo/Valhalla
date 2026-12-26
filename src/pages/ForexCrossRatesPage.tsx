@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Globe2, Search, SlidersHorizontal } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Search, SlidersHorizontal } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { FX_CROSS_ROWS, type FxTimeframe } from '../data/marketData'
 import './morePages.css'
 
@@ -109,20 +109,10 @@ export function ForexCrossRatesPage() {
   }
 
   return (
-    <main id="main-content" className="fxr-page lp-page" style={{ paddingTop: 0 }}>
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <nav className="lp-breadcrumb" aria-label="Breadcrumb">
-            <span>Markets</span><ChevronRight size={13} aria-hidden="true" /><span>Forex market</span><ChevronRight size={13} aria-hidden="true" /><strong>Cross rates</strong>
-          </nav>
-          <div className="lp-hero-eyebrow"><Globe2 size={13} aria-hidden="true" /> Foreign exchange · Currency matrix</div>
-          <h1>Forex cross rates.</h1>
-          <p className="lp-hero-sub">Compare major currency pairs at a glance and track relative strength across every region.</p>
-        </div>
-      </section>
+    <main id="main-content" className="fxr-page lp-page product-terminal">
+      <ProductPageHeader title="Forex Cross Rates">
+
+</ProductPageHeader>
 
       <div className="tv-container fxr-container" style={{ paddingTop: 38 }}>
 

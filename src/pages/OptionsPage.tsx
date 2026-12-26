@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { BarChart3, Layers, TrendingUp } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import {
   OPTION_EXPIRATIONS,
   OPTION_UNDERLYINGS,
@@ -127,21 +127,9 @@ export function OptionsPage() {
   const spotSplitIndex = chain.findIndex((r) => r.strike > underlying.spot)
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Layers size={13} aria-hidden="true" />
-            <span>Illustrative delayed chain · 15 min</span>
-          </div>
-          <h1>Options.</h1>
-          <p className="lp-hero-sub">
-            Explore call and put chains, open interest depth, volatility skew, and multi-leg strategy payoffs.
-          </p>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Options workspace view" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
+    <main id="main-content" className="lp-page product-terminal">
+      <ProductPageHeader title="Options">
+<div className="tv-pill-tabs" role="tablist" aria-label="Options workspace view" style={{ justifyContent: 'center', marginTop: 26, marginBottom: 0 }}>
             {([
               ['chain', 'Chain'],
               ['builder', 'Strategy builder'],
@@ -160,8 +148,7 @@ export function OptionsPage() {
               </button>
             ))}
           </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <section className="lp-section">
       <div className="lp-wrap">

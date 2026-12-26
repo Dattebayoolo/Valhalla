@@ -2,14 +2,11 @@ import { useMemo, useState } from 'react'
 import {
   ArrowRight,
   Check,
-  Database,
   Globe2,
-  Rocket,
   Search,
-  Sparkles,
 } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
-import { DottedGlobeCanvas } from '../components/PricingPage'
+import { ProductPageHeader } from '../components/ProductPageHeader'
+
 import {
   EXCHANGE_COVERAGE,
   FEATURE_CATEGORIES,
@@ -30,21 +27,9 @@ export function FeaturesPage({
   const active = FEATURE_CATEGORIES.find((c) => c.id === activeId) ?? FEATURE_CATEGORIES[0]
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Sparkles size={13} aria-hidden="true" />
-            <span>Platform capabilities</span>
-          </div>
-          <h1>Supercharged Supercharts.</h1>
-          <p className="lp-hero-sub">
-            Every charting surface, screener, options payoff tool, macro map, and community script unified inside one calm obsidian terminal.
-          </p>
-          <div className="lp-hero-actions">
+    <main id="main-content" className="lp-page product-terminal">
+      <ProductPageHeader title="Features">
+<div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary" onClick={() => onNavigate('#/chart')}>
               Open Supercharts <ArrowRight size={15} aria-hidden="true" />
             </button>
@@ -52,7 +37,7 @@ export function FeaturesPage({
               View plans
             </button>
           </div>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Feature categories" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 28, marginBottom: 0 }}>
+<div className="tv-pill-tabs" role="tablist" aria-label="Feature categories" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 28, marginBottom: 0 }}>
             {FEATURE_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
@@ -66,8 +51,7 @@ export function FeaturesPage({
               </button>
             ))}
           </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -155,21 +139,9 @@ export function WhatsNewPage() {
   )
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Rocket size={13} aria-hidden="true" />
-            <span>Showing {list.length} of {WHATS_NEW_ITEMS.length} · Latest v4.12</span>
-          </div>
-          <h1>What&apos;s new.</h1>
-          <p className="lp-hero-sub">
-            Recent platform releases, workspace upgrades, and global market data expansions.
-          </p>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Filter releases" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 26, marginBottom: 0 }}>
+    <main id="main-content" className="lp-page product-terminal">
+      <ProductPageHeader title="What's New">
+<div className="tv-pill-tabs" role="tablist" aria-label="Filter releases" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 26, marginBottom: 0 }}>
             {categories.map((c) => (
               <button
                 key={c}
@@ -183,8 +155,7 @@ export function WhatsNewPage() {
               </button>
             ))}
           </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap" style={{ display: 'grid', gap: 16 }}>
@@ -230,21 +201,9 @@ export function DataCoveragePage({ onOpenPricing }: { onOpenPricing: () => void 
   }, [region, asset, query])
 
   return (
-    <main id="main-content" className="lp-page">
-      <section className="lp-hero">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Database size={13} aria-hidden="true" />
-            <span>Global market data</span>
-          </div>
-          <h1>Markets, all of them.</h1>
-          <p className="lp-hero-sub">
-            Your single entry point to global equities, futures, options, sovereign yields, FX composites, and on-chain crypto liquidity.
-          </p>
-          <div className="lp-hero-actions">
+    <main id="main-content" className="lp-page product-terminal">
+      <ProductPageHeader title="Market Data">
+<div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary" onClick={onOpenPricing}>
               Subscribe to real-time data
             </button>
@@ -252,11 +211,7 @@ export function DataCoveragePage({ onOpenPricing }: { onOpenPricing: () => void 
               Browse exchanges
             </a>
           </div>
-          <div className="nv-globe-wrap" aria-hidden="true" style={{ marginTop: 28 }}>
-            <DottedGlobeCanvas />
-          </div>
-        </div>
-      </section>
+</ProductPageHeader>
 
       <section id="exchange-directory" className="lp-section">
         <div className="lp-wrap">

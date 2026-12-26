@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Globe } from 'lucide-react'
-import heroEarthImg from '../assets/hero-earth.jpg'
+import { ArrowRight } from 'lucide-react'
+import { ProductPageHeader } from '../components/ProductPageHeader'
 import { MainSummaryChart } from '../components/Charts'
 import {
   CRYPTO_TRENDS,
@@ -33,56 +33,56 @@ type MarketSectionId = (typeof MARKET_SECTIONS)[number]['id']
 const SECTION_HERO: Record<MarketSectionId, { eyebrow: string; title: string; sub: string; ctaLabel: string; ctaHref: string }> = {
   indices: {
     eyebrow: 'Global markets · Benchmarks',
-    title: 'Markets, everywhere.',
+    title: 'Indices',
     sub: 'Track major equity indices, sovereign yields, commodities, currencies, and digital assets inside one calm obsidian workspace.',
     ctaLabel: 'Open Supercharts',
     ctaHref: '#/chart',
   },
   stocks: {
     eyebrow: 'Equities · United States',
-    title: 'US stocks.',
+    title: 'US stocks',
     sub: 'Monitor mega-cap leaders, daily gainers and losers, valuation multiples, and sector breadth in real time.',
     ctaLabel: 'Stock screener',
     ctaHref: '#/screener',
   },
   crypto: {
     eyebrow: 'Digital assets · 24/7',
-    title: 'Crypto markets.',
+    title: 'Crypto markets',
     sub: 'Follow spot liquidity, momentum leaders, and macro dominance across major coins and perpetual benchmarks.',
     ctaLabel: 'Open Supercharts',
     ctaHref: '#/chart',
   },
   futures: {
     eyebrow: 'Commodities · Energy & Metals',
-    title: 'Futures and commodities.',
+    title: 'Futures and commodities',
     sub: 'Compare front-month energy contracts, precious metals, and industrial bellwethers across global venues.',
     ctaLabel: 'Open Supercharts',
     ctaHref: '#/chart',
   },
   forex: {
     eyebrow: 'Foreign exchange · 24/5',
-    title: 'Forex and currencies.',
+    title: 'Forex and currencies',
     sub: 'Measure major G10 momentum across daily to annual horizons with direct access to the full FX cross matrix.',
     ctaLabel: 'FX Cross Rates',
     ctaHref: '#/forex-cross-rates',
   },
   bonds: {
     eyebrow: 'Fixed income · Rates & Credit',
-    title: 'Bonds and yields.',
+    title: 'Bonds and yields',
     sub: 'Inspect benchmark sovereign maturities and investment-grade corporate notes alongside basis-point daily shifts.',
     ctaLabel: 'Yield Curves',
     ctaHref: '#/yield-curves',
   },
   etfs: {
     eyebrow: 'Exchange-traded funds',
-    title: 'ETFs overview.',
+    title: 'ETFs',
     sub: 'Compare assets under management, expense ratios, dividend yields, and daily performance across flagship funds.',
     ctaLabel: 'Stock heatmap',
     ctaHref: '#/heatmap',
   },
   economy: {
     eyebrow: 'Macroeconomics · Global',
-    title: 'World economy.',
+    title: 'World economy',
     sub: 'Benchmark GDP growth, inflation trends, central bank policy rates, and labor conditions across major economies.',
     ctaLabel: 'Inflation Map',
     ctaHref: '#/inflation-map',
@@ -91,9 +91,11 @@ const SECTION_HERO: Record<MarketSectionId, { eyebrow: string; title: string; su
 
 export function MarketsPage({
   initialSection = 'indices',
+  world = false,
   onNavigate,
 }: {
   initialSection?: MarketSectionId
+  world?: boolean
   onNavigate: (hash: string) => void
 }) {
   const [section, setSection] = useState<MarketSectionId>(initialSection)
@@ -109,19 +111,25 @@ export function MarketsPage({
   const hero = SECTION_HERO[section]
 
   return (
-    <main id="main-content" className="lp-page">
-      {/* Full-bleed orbital hero matching landing page */}
-      <section className="lp-hero lp-hero--compact">
-        <img src={heroEarthImg} alt="" className="lp-hero-bg" aria-hidden="true" />
-        <div className="lp-hero-atmosphere" aria-hidden="true" />
-        <div className="lp-hero-scrim" aria-hidden="true" />
-        <div className="lp-hero-inner">
-          <div className="lp-hero-eyebrow">
-            <Globe size={13} aria-hidden="true" />
-            <span>{hero.eyebrow}</span>
-          </div>
-          <h1>{hero.title}</h1>
-          <p className="lp-hero-sub">{hero.sub}</p>
+    <main id="main-content" className="lp-page product-terminal market-terminal">
+      <ProductPageHeader title={world ? 'Markets' : hero.title}>
+        <div className="tv-pill-tabs" role="tablist" aria-label="Market asset class">
+          {MARKET_SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={section === s.id}
+              className={section === s.id ? 'is-active' : ''}
+              onClick={() => {
+                setSection(s.id)
+                onNavigate(`#/markets/${s.id}`)
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
           <div className="lp-hero-actions">
             <button type="button" className="lp-cta-primary" onClick={() => onNavigate(hero.ctaHref)}>
               {hero.ctaLabel} <ArrowRight size={15} aria-hidden="true" />
@@ -130,25 +138,7 @@ export function MarketsPage({
               Market heatmap
             </button>
           </div>
-          <div className="tv-pill-tabs" role="tablist" aria-label="Market asset class" style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: 28, marginBottom: 0 }}>
-            {MARKET_SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                aria-selected={section === s.id}
-                className={section === s.id ? 'is-active' : ''}
-                onClick={() => {
-                  setSection(s.id)
-                  onNavigate(s.id === 'indices' ? '#/markets' : `#/markets/${s.id}`)
-                }}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+      </ProductPageHeader>
 
       <section className="lp-section">
         <div className="lp-wrap">
@@ -221,7 +211,7 @@ export function MarketsPage({
                   </thead>
                   <tbody>
                     {MAJOR_INDICES.map((m) => (
-                      <tr key={m.code} className={m.code === idxCode ? 'is-row-active' : ''} style={{ cursor: 'pointer' }} onClick={() => setIdxCode(m.code)}>
+                      <tr key={m.code} className={m.code === idxCode ? 'is-row-active' : ''} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(m.code)}`)}>
                         <td><strong style={{ color: '#fff' }}>{m.name}</strong></td>
                         <td className="nv-mono" style={{ color: '#8eb2ff' }}>{m.code}</td>
                         <td className="is-right nv-mono">{m.price}</td>
@@ -251,7 +241,7 @@ export function MarketsPage({
                   <span className="lp-label-blue">MOMENTUM</span>
                   <h3 style={{ margin: '0 0 12px', fontSize: 18, color: '#fff' }}>Top gainers</h3>
                   {STOCK_GAINERS.map((s) => (
-                    <div key={s.symbol} className="lp-mk-row">
+                    <div key={s.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></span>
                       <span className="nv-mono nv-up">{s.price} ({s.change})</span>
                     </div>
@@ -261,7 +251,7 @@ export function MarketsPage({
                   <span className="lp-label-blue">DRAWDOWNS</span>
                   <h3 style={{ margin: '0 0 12px', fontSize: 18, color: '#fff' }}>Top losers</h3>
                   {STOCK_LOSERS.map((s) => (
-                    <div key={s.symbol} className="lp-mk-row">
+                    <div key={s.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></span>
                       <span className="nv-mono nv-dn">{s.price} ({s.change})</span>
                     </div>
@@ -282,7 +272,7 @@ export function MarketsPage({
                   </thead>
                   <tbody>
                     {SCREENER_STOCKS.slice(0, 12).map((s) => (
-                      <tr key={s.symbol}>
+                      <tr key={s.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                         <td><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></td>
                         <td><span className="lp-tag">{s.sector}</span></td>
                         <td className="is-right nv-mono">${s.price.toFixed(2)}</td>
@@ -310,7 +300,7 @@ export function MarketsPage({
               </div>
               <div className="lp-grid-4">
                 {CRYPTO_TRENDS.map((c) => (
-                  <article key={c.symbol} className="lp-card lp-card--interactive" onClick={() => onNavigate('#/chart')}>
+                  <article key={c.symbol} className="lp-card lp-card--interactive" role="link" tabIndex={0} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(c.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(c.symbol)}`)}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <span className="lp-label-blue" style={{ marginBottom: 0 }}>{c.symbol}</span>
                       <span className={`nv-mono ${c.positive ? 'nv-up' : 'nv-dn'}`} style={{ fontSize: 13 }}>{c.change}</span>
@@ -336,7 +326,7 @@ export function MarketsPage({
                   <span className="lp-label-blue">ENERGY</span>
                   <h3 style={{ margin: '0 0 14px', fontSize: 19, color: '#fff' }}>Energy futures</h3>
                   {ENERGY_FUTURES.map((f) => (
-                    <div key={f.symbol} className="lp-mk-row">
+                    <div key={f.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{f.symbol}</strong> · <span className="lp-muted">{f.name}</span></span>
                       <span className={`nv-mono ${f.positive ? 'nv-up' : 'nv-dn'}`}>{f.price} ({f.change})</span>
                     </div>
@@ -346,7 +336,7 @@ export function MarketsPage({
                   <span className="lp-label-blue">METALS</span>
                   <h3 style={{ margin: '0 0 14px', fontSize: 19, color: '#fff' }}>Metals futures</h3>
                   {METALS_FUTURES.map((f) => (
-                    <div key={f.symbol} className="lp-mk-row">
+                    <div key={f.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{f.symbol}</strong> · <span className="lp-muted">{f.name}</span></span>
                       <span className={`nv-mono ${f.positive ? 'nv-up' : 'nv-dn'}`}>{f.price} ({f.change})</span>
                     </div>
@@ -381,7 +371,7 @@ export function MarketsPage({
                   </thead>
                   <tbody>
                     {FX_CROSS_ROWS.map((r) => (
-                      <tr key={r.pair}>
+                      <tr key={r.pair} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(r.pair.replace(/\s*\/\s*/g, ''))}`)}>
                         <td><strong style={{ color: '#fff' }}>{r.pair}</strong></td>
                         {(['1D', '1W', '1M', 'YTD', '1Y'] as const).map((k) => {
                           const v = r.changes[k]
@@ -425,7 +415,7 @@ export function MarketsPage({
                   </thead>
                   <tbody>
                     {BOND_SCREENER_ROWS.map((b) => (
-                      <tr key={b.symbol}>
+                      <tr key={b.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(b.symbol)}`)}>
                         <td><strong className="nv-mono" style={{ color: '#8eb2ff' }}>{b.symbol}</strong></td>
                         <td style={{ color: '#fff' }}>{b.issuer}</td>
                         <td>{b.maturity}</td>
@@ -465,7 +455,7 @@ export function MarketsPage({
                   </thead>
                   <tbody>
                     {ETF_ROWS.map((e) => (
-                      <tr key={e.symbol}>
+                      <tr key={e.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(e.symbol)}`)}>
                         <td><strong className="nv-mono" style={{ color: '#8eb2ff' }}>{e.symbol}</strong></td>
                         <td><strong style={{ color: '#fff' }}>{e.name}</strong> <span className="lp-muted">· {e.issuer}</span></td>
                         <td><span className="lp-tag">{e.category}</span></td>

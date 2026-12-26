@@ -63,9 +63,18 @@ import {
   type MarketQuote,
   type MarketSearchResult,
 } from '../services/marketApi'
+import {
+  calculateBollingerBands,
+  calculateEma,
+  calculateSessionVwap,
+  calculateSma,
+  tradingSessionKey,
+  type BollingerValue,
+  type PriceVolumeBar,
+} from '../services/technicalIndicators'
 import './chartPage.css'
 
-type Candle = { label: string; o: number; h: number; l: number; c: number; v: number }
+type Candle = { time: number; label: string; o: number; h: number; l: number; c: number; v: number }
 type RangeId = '1D' | '5D' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y' | 'All'
 type IntervalId = '1m' | '5m' | '15m' | '1h' | '4h' | 'D' | 'W' | 'M'
 type ChartType = 'candles' | 'hollow' | 'line' | 'area'
@@ -211,7 +220,6 @@ const SCREENER_INSTRUMENTS: Instrument[] = [
 ]
 
 const RANGES: RangeId[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All']
-const RANGE_COUNTS: Record<RangeId, number> = { '1D': 36, '5D': 48, '1M': 62, '3M': 80, '6M': 102, YTD: 114, '1Y': 124, '5Y': 134, All: 140 }
 const INTERVALS: { id: IntervalId; label: string }[] = [
   { id: '1m', label: '1 minute' },
   { id: '5m', label: '5 minutes' },
@@ -265,24 +273,41 @@ function yahooChartRequest(range: RangeId, interval: IntervalId) {
     if (['5y', 'max'].includes(yahooRange)) yahooRange = '2y'
   } else if (interval === 'D') {
     yahooInterval = '1d'
+    yahooRange = ({ '1D': '3mo', '5D': '3mo', '1M': '6mo', '3M': '1y', '6M': '1y', YTD: '2y', '1Y': '2y', '5Y': '10y', All: 'max' } satisfies Record<RangeId, string>)[range]
   } else if (interval === 'W') {
     yahooInterval = '1wk'
-    if (yahooRange === '1d' || yahooRange === '5d') yahooRange = '1mo'
+    yahooRange = ({ '1D': '2y', '5D': '2y', '1M': '2y', '3M': '2y', '6M': '5y', YTD: '5y', '1Y': '5y', '5Y': '10y', All: 'max' } satisfies Record<RangeId, string>)[range]
   } else {
     yahooInterval = '1mo'
-    if (yahooRange === '1d' || yahooRange === '5d') yahooRange = '1mo'
+    yahooRange = range === 'All' ? 'max' : range === '5Y' ? '10y' : '5y'
   }
   return { range: yahooRange, interval: yahooInterval }
 }
 
+function rangeStartSeconds(range: RangeId, latestTime: number): number {
+  const latest = new Date(latestTime * 1000)
+  if (range === 'All') return 0
+  if (range === 'YTD') return Date.UTC(latest.getUTCFullYear(), 0, 1) / 1000
+  if (range === '1D') latest.setUTCDate(latest.getUTCDate() - 1)
+  else if (range === '5D') latest.setUTCDate(latest.getUTCDate() - 7)
+  else if (range === '1M') latest.setUTCMonth(latest.getUTCMonth() - 1)
+  else if (range === '3M') latest.setUTCMonth(latest.getUTCMonth() - 3)
+  else if (range === '6M') latest.setUTCMonth(latest.getUTCMonth() - 6)
+  else if (range === '1Y') latest.setUTCFullYear(latest.getUTCFullYear() - 1)
+  else latest.setUTCFullYear(latest.getUTCFullYear() - 5)
+  return Math.floor(latest.getTime() / 1000)
+}
+
 function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
+  const timeZone = chart.exchangeTimezoneName
   const candles = chart.candles.flatMap((item): Candle[] => {
     if (item.open === null || item.high === null || item.low === null || item.close === null) return []
     const date = new Date(item.time * 1000)
     const label = interval === '1m' || interval === '5m' || interval === '15m' || interval === '1h' || interval === '4h'
-      ? date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      ? date.toLocaleString('en-US', { timeZone: timeZone || 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : date.toLocaleDateString('en-US', { timeZone: timeZone || 'UTC', month: 'short', day: 'numeric' })
     return [{
+      time: item.time,
       label,
       o: item.open,
       h: item.high,
@@ -293,10 +318,12 @@ function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
   })
   if (interval !== '4h') return candles
   const aggregated: Candle[] = []
-  for (let index = 0; index < candles.length; index += 4) {
-    const group = candles.slice(index, index + 4)
-    if (!group.length) continue
+  let group: Candle[] = []
+  let session = ''
+  const flushGroup = () => {
+    if (!group.length) return
     aggregated.push({
+      time: group[group.length - 1].time,
       label: group[group.length - 1].label,
       o: group[0].o,
       h: Math.max(...group.map((item) => item.h)),
@@ -304,7 +331,16 @@ function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
       c: group[group.length - 1].c,
       v: group.reduce((total, item) => total + item.v, 0),
     })
+    group = []
   }
+  for (const candle of candles) {
+    const candleSession = tradingSessionKey(candle.time, timeZone)
+    if (session && session !== candleSession) flushGroup()
+    session = candleSession
+    group.push(candle)
+    if (group.length === 4) flushGroup()
+  }
+  flushGroup()
   return aggregated
 }
 
@@ -312,8 +348,9 @@ const INDICATOR_META: { id: IndicatorId; label: string; short: string; color: st
   { id: 'sma20', label: 'Simple Moving Average (20)', short: 'SMA 20', color: '#5c8dff' },
   { id: 'ema50', label: 'Exponential Moving Average (50)', short: 'EMA 50', color: '#f59e0b' },
   { id: 'bb', label: 'Bollinger Bands (20, 2)', short: 'BB 20,2', color: '#a855f7' },
-  { id: 'vwap', label: 'Volume-Weighted Avg Price', short: 'VWAP', color: '#38bdf8' },
+  { id: 'vwap', label: 'Session VWAP (intraday)', short: 'VWAP', color: '#38bdf8' },
 ]
+const INTRADAY_INTERVALS: IntervalId[] = ['1m', '5m', '15m', '1h', '4h']
 
 function niceStep(raw: number) {
   const mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))))
@@ -326,6 +363,10 @@ function fmt(v: number, decimals: number) {
   return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 }
 
+function indicatorText(value: number | null | undefined, decimals: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? fmt(value, decimals) : '—'
+}
+
 function fmtVolume(value: number) {
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)} B`
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)} M`
@@ -335,48 +376,6 @@ function fmtVolume(value: number) {
 
 function pad2(n: number) {
   return String(n).padStart(2, '0')
-}
-
-function computeSMA(values: number[], period: number): (number | null)[] {
-  return values.map((_, i) => {
-    if (i < period - 1) return null
-    let sum = 0
-    for (let j = i - period + 1; j <= i; j += 1) sum += values[j]
-    return sum / period
-  })
-}
-
-function computeEMA(values: number[], period: number): (number | null)[] {
-  const k = 2 / (period + 1)
-  const out: (number | null)[] = new Array(values.length).fill(null)
-  let prev = values[0]
-  for (let i = 0; i < values.length; i += 1) {
-    prev = i === 0 ? values[0] : values[i] * k + prev * (1 - k)
-    if (i >= Math.min(period - 1, 8)) out[i] = prev
-  }
-  return out
-}
-
-function computeBB(values: number[], period = 20, mult = 2) {
-  return values.map((_, i) => {
-    if (i < period - 1) return null
-    const slice = values.slice(i - period + 1, i + 1)
-    const mean = slice.reduce((a, b) => a + b, 0) / period
-    const variance = slice.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / period
-    const sd = Math.sqrt(variance)
-    return { mid: mean, upper: mean + mult * sd, lower: mean - mult * sd }
-  })
-}
-
-function computeVWAP(candles: Candle[]): number[] {
-  let pv = 0
-  let v = 0
-  return candles.map((c) => {
-    const typ = (c.h + c.l + c.c) / 3
-    pv += typ * c.v
-    v += c.v
-    return pv / Math.max(v, 1e-9)
-  })
 }
 
 function TechnicalGauge({ score, rating }: { score: number; rating: string }) {
@@ -508,7 +507,7 @@ export function ChartPage({
   )
   const yahooSymbol = YAHOO_SYMBOLS[symbol] ?? symbol
   const yahooRequest = yahooChartRequest(range, interval)
-  const marketKey = `${yahooSymbol}:${yahooRequest.range}:${yahooRequest.interval}`
+  const marketKey = `${yahooSymbol}:${range}:${yahooRequest.range}:${yahooRequest.interval}`
   const [marketResult, setMarketResult] = useState<{ key: string; chart: MarketChart } | null>(null)
   const [marketStatus, setMarketStatus] = useState<'loading' | 'live' | 'demo'>('loading')
   const [watchQuotes, setWatchQuotes] = useState<Record<string, MarketQuote>>({})
@@ -718,16 +717,37 @@ export function ChartPage({
     setSymbolModal(true)
   }
 
-  const slicedEnd = replayOn ? Math.min(allCandles.length, Math.max(20, replayEnd)) : allCandles.length
-  const count = Math.max(24, Math.min(slicedEnd, (terminalMode && range === '1Y' ? 175 : RANGE_COUNTS[range]) - zoomDelta))
-  const visible = useMemo(() => allCandles.slice(Math.max(0, slicedEnd - count), slicedEnd), [allCandles, slicedEnd, count])
+  const slicedEnd = replayOn ? Math.min(allCandles.length, Math.max(1, replayEnd)) : allCandles.length
+  const rangeCandles = allCandles.slice(0, slicedEnd)
+  const latestVisibleTime = rangeCandles[rangeCandles.length - 1]?.time
+  const requestedRangeStart = latestVisibleTime === undefined ? 0 : rangeStartSeconds(range, latestVisibleTime)
+  const foundRangeStart = rangeCandles.findIndex((candle) => candle.time >= requestedRangeStart)
+  const rangeStartIndex = foundRangeStart < 0 ? 0 : foundRangeStart
+  const rangeBarCount = Math.max(1, slicedEnd - rangeStartIndex)
+  const count = Math.max(1, Math.min(rangeBarCount, rangeBarCount - zoomDelta))
+  const visibleStart = Math.max(rangeStartIndex, slicedEnd - count)
+  const indicatorSource = useMemo(() => allCandles.slice(0, slicedEnd), [allCandles, slicedEnd])
+  const visible = useMemo(() => indicatorSource.slice(visibleStart), [indicatorSource, visibleStart])
 
-  // Overlay indicator series
-  const closes = useMemo(() => visible.map((c) => c.c), [visible])
-  const sma20 = useMemo(() => computeSMA(closes, 20), [closes])
-  const ema50 = useMemo(() => computeEMA(closes, 50), [closes])
-  const bb = useMemo(() => computeBB(closes, 20, 2), [closes])
-  const vwap = useMemo(() => computeVWAP(visible), [visible])
+  // Calculate overlays across the full loaded history, then align them with the visible bars.
+  // This keeps moving averages stable when the chart is panned, zoomed, or replayed.
+  const sourceCloses = useMemo(() => indicatorSource.map((candle) => candle.c), [indicatorSource])
+  const sourceBars = useMemo<PriceVolumeBar[]>(() => indicatorSource.map((candle) => ({
+    time: candle.time,
+    high: candle.h,
+    low: candle.l,
+    close: candle.c,
+    volume: candle.v,
+  })), [indicatorSource])
+  const visibleCloses = useMemo(() => visible.map((candle) => candle.c), [visible])
+  const sma20 = useMemo(() => calculateSma(sourceCloses, 20).slice(visibleStart), [sourceCloses, visibleStart])
+  const ema50 = useMemo(() => calculateEma(sourceCloses, 50).slice(visibleStart), [sourceCloses, visibleStart])
+  const bb = useMemo(() => calculateBollingerBands(sourceCloses, 20, 2).slice(visibleStart), [sourceCloses, visibleStart])
+  const vwapAvailable = INTRADAY_INTERVALS.includes(interval)
+  const vwap = useMemo(
+    () => vwapAvailable ? calculateSessionVwap(sourceBars, marketChart?.exchangeTimezoneName).slice(visibleStart) : new Array<number | null>(visible.length).fill(null),
+    [marketChart?.exchangeTimezoneName, sourceBars, visible.length, visibleStart, vwapAvailable]
+  )
 
   // Dynamic geometry sized 1:1 to stage container for razor-sharp hairlines
   const W = stageSize.w
@@ -743,8 +763,19 @@ export function ChartPage({
 
   const layout = useMemo(() => {
     const emptyRange = Math.max(Math.abs(activeInst.last) * 0.02, 1)
-    const lo0 = visible.length ? Math.min(...visible.map((c) => c.l)) : activeInst.last - emptyRange
-    const hi0 = visible.length ? Math.max(...visible.map((c) => c.h)) : activeInst.last + emptyRange
+    const priceValues = visible.flatMap((candle) => [candle.l, candle.h])
+    const addOverlayValues = (values: (number | null | undefined)[]) => {
+      for (const value of values) if (typeof value === 'number' && Number.isFinite(value)) priceValues.push(value)
+    }
+    if (indicators.includes('sma20')) addOverlayValues(sma20)
+    if (indicators.includes('ema50')) addOverlayValues(ema50)
+    if (indicators.includes('bb')) {
+      addOverlayValues(bb.map((value) => value?.upper))
+      addOverlayValues(bb.map((value) => value?.lower))
+    }
+    if (indicators.includes('vwap') && vwapAvailable) addOverlayValues(vwap)
+    const lo0 = priceValues.length ? Math.min(...priceValues) : activeInst.last - emptyRange
+    const hi0 = priceValues.length ? Math.max(...priceValues) : activeInst.last + emptyRange
     const pad = (hi0 - lo0) * 0.08 || Math.abs(hi0) * 0.01 || 1
     const stepP = niceStep((hi0 - lo0 + pad * 2) / 8 || 1)
     const lo = Math.floor((lo0 - pad * 0.6) / stepP) * stepP
@@ -770,9 +801,9 @@ export function ChartPage({
       { idx: Math.max(0, visible.length - 1), tag: '⚡', bg: '#a855f7' },
     ].filter((e) => e.idx >= 0 && e.idx < visible.length)
     return { yPrice, priceFromY, yVol, step, candleW, ticks, xLabels, eventIdx }
-  }, [activeInst.last, visible, PLOT_RIGHT, PRICE_BOTTOM, VOL_TOP, VOL_BOTTOM])
+  }, [activeInst.last, visible, indicators, sma20, ema50, bb, vwap, vwapAvailable, PLOT_RIGHT, PRICE_BOTTOM, VOL_TOP, VOL_BOTTOM])
 
-  const emptyCandle: Candle = { label: '', o: activeInst.last, h: activeInst.last, l: activeInst.last, c: activeInst.last, v: 0 }
+  const emptyCandle: Candle = { time: 0, label: '', o: activeInst.last, h: activeInst.last, l: activeInst.last, c: activeInst.last, v: 0 }
   const lastCandle = visible[visible.length - 1] ?? emptyCandle
   const prevOfLast = visible[visible.length - 2] ?? lastCandle
   const activeIdx = visible.length && hoverIdx !== null && hoverIdx < visible.length ? hoverIdx : Math.max(visible.length - 1, 0)
@@ -850,6 +881,18 @@ export function ChartPage({
     return d
   }
 
+  function makeBollingerBandPath(values: (BollingerValue | null)[]) {
+    const points = values.flatMap((value, index) => value ? [{
+      x: PLOT_LEFT + index * layout.step + layout.step / 2,
+      upperY: layout.yPrice(value.upper),
+      lowerY: layout.yPrice(value.lower),
+    }] : [])
+    if (points.length < 2) return ''
+    const upper = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.upperY.toFixed(1)}`).join(' ')
+    const lower = points.slice().reverse().map((point) => `L ${point.x.toFixed(1)} ${point.lowerY.toFixed(1)}`).join(' ')
+    return `${upper} ${lower} Z`
+  }
+
   function addAlertSubmit(e: FormEvent) {
     e.preventDefault()
     const p = Number.parseFloat(alertPriceInput)
@@ -891,7 +934,7 @@ export function ChartPage({
     return results.filter((result) => symbolCategory === 'All' || symbolCategoryFor(result) === symbolCategory)
   }, [liveWatchlistSearchResults, searchResults, searchStatus, symbolCategory])
 
-  const linePath = useMemo(() => makeLinePath(closes), [closes, layout])
+  const linePath = useMemo(() => makeLinePath(visibleCloses), [visibleCloses, layout])
   const areaPath = useMemo(
     () => `${linePath} L ${(PLOT_LEFT + (visible.length - 1) * layout.step + layout.step / 2).toFixed(1)} ${PRICE_BOTTOM} L ${(PLOT_LEFT + layout.step / 2).toFixed(1)} ${PRICE_BOTTOM} Z`,
     [linePath, visible.length, layout, PRICE_BOTTOM]
@@ -966,7 +1009,11 @@ export function ChartPage({
                     type="button"
                     role="menuitem"
                     className={`chp-v2-pop-item ${interval === iv.id ? 'is-selected' : ''}`}
-                    onClick={() => { setIntervalId(iv.id); setOpenMenu(null) }}
+                    onClick={() => {
+                      setIntervalId(iv.id)
+                      if (!INTRADAY_INTERVALS.includes(iv.id)) setIndicators((current) => current.filter((id) => id !== 'vwap'))
+                      setOpenMenu(null)
+                    }}
                   >
                     <span>{iv.label}</span>
                     <span style={{ opacity: 0.65, fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>{iv.id}</span>
@@ -1042,7 +1089,9 @@ export function ChartPage({
                       type="button"
                       role="menuitemcheckbox"
                       aria-checked={on}
-                      className={`chp-v2-pop-item ${on ? 'is-selected' : ''}`}
+                      disabled={ind.id === 'vwap' && !vwapAvailable}
+                      title={ind.id === 'vwap' && !vwapAvailable ? 'Session VWAP is available on intraday intervals only' : undefined}
+                      className={`chp-v2-pop-item ${on ? 'is-selected' : ''} ${ind.id === 'vwap' && !vwapAvailable ? 'is-disabled' : ''}`}
                       onClick={() => toggleIndicator(ind.id)}
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -1258,12 +1307,18 @@ export function ChartPage({
                   const val =
                     id === 'sma20' ? sma20[activeIdx]
                       : id === 'ema50' ? ema50[activeIdx]
-                        : id === 'bb' ? bb[activeIdx]?.mid ?? null
+                        : id === 'bb' ? bb[activeIdx]?.basis ?? null
                           : vwap[activeIdx]
                   return (
                     <div key={id} className="chp-v2-ind-pill">
                       <span style={{ color: meta.color }}>{meta.short}</span>
-                      <strong>{val !== null ? fmt(val, activeInst.decimals) : '—'}</strong>
+                      {id === 'bb' ? (
+                        <strong title="Upper band · basis · lower band" className="chp-v2-bb-values">
+                          U {indicatorText(bb[activeIdx]?.upper, activeInst.decimals)} · M {indicatorText(bb[activeIdx]?.basis, activeInst.decimals)} · L {indicatorText(bb[activeIdx]?.lower, activeInst.decimals)}
+                        </strong>
+                      ) : (
+                        <strong>{typeof val === 'number' && Number.isFinite(val) ? fmt(val, activeInst.decimals) : '—'}</strong>
+                      )}
                       <button type="button" aria-label={`Remove ${meta.short}`} onClick={() => toggleIndicator(id)}>×</button>
                     </div>
                   )
@@ -1296,8 +1351,8 @@ export function ChartPage({
             >
               <defs>
                 <linearGradient id="chp-v2-area-grad" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor={lineTrendColor} stopOpacity="0.24" />
-                  <stop offset="100%" stopColor={lineTrendColor} stopOpacity="0.01" />
+                  <stop offset="0%" stopColor={lineTrendColor} stopOpacity={indicators.length ? '0' : '0.18'} />
+                  <stop offset="100%" stopColor={lineTrendColor} stopOpacity={indicators.length ? '0' : '0.01'} />
                 </linearGradient>
               </defs>
 
@@ -1342,9 +1397,10 @@ export function ChartPage({
               {/* Bollinger Bands */}
               {indicators.includes('bb') && (
                 <>
-                  <path d={makeLinePath(bb.map((b) => b?.upper ?? null))} fill="none" stroke="rgba(168,85,247,0.75)" strokeWidth="1.2" />
-                  <path d={makeLinePath(bb.map((b) => b?.mid ?? null))} fill="none" stroke="rgba(168,85,247,0.45)" strokeWidth="1" strokeDasharray="3 3" />
-                  <path d={makeLinePath(bb.map((b) => b?.lower ?? null))} fill="none" stroke="rgba(168,85,247,0.75)" strokeWidth="1.2" />
+                  <path d={makeBollingerBandPath(bb)} fill="rgba(168,85,247,0.055)" stroke="none" />
+                  <path d={makeLinePath(bb.map((value) => value?.upper ?? null))} fill="none" stroke="rgba(192,132,252,0.88)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                  {!indicators.includes('sma20') && <path d={makeLinePath(bb.map((value) => value?.basis ?? null))} fill="none" stroke="rgba(192,132,252,0.62)" strokeWidth="1.1" strokeDasharray="3 3" strokeLinecap="round" />}
+                  <path d={makeLinePath(bb.map((value) => value?.lower ?? null))} fill="none" stroke="rgba(192,132,252,0.88)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
                 </>
               )}
 
@@ -1405,13 +1461,13 @@ export function ChartPage({
 
               {/* Moving average overlays */}
               {indicators.includes('sma20') && (
-                <path d={makeLinePath(sma20)} fill="none" stroke="#5c8dff" strokeWidth="1.7" />
+                <path d={makeLinePath(sma20)} fill="none" stroke="#60a5fa" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
               )}
               {indicators.includes('ema50') && (
-                <path d={makeLinePath(ema50)} fill="none" stroke="#f59e0b" strokeWidth="1.7" />
+                <path d={makeLinePath(ema50)} fill="none" stroke="#fbbf24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
               )}
               {indicators.includes('vwap') && (
-                <path d={makeLinePath(vwap)} fill="none" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="5 3" />
+                <path d={makeLinePath(vwap)} fill="none" stroke="#38bdf8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               )}
 
               {/* User Drawings */}
@@ -1893,9 +1949,9 @@ export function ChartPage({
                   <div><dt>Close</dt><dd>{fmt(active.c, activeInst.decimals)}</dd></div>
                   <div><dt>Change</dt><dd className={delta >= 0 ? 'chp-v2-up' : 'chp-v2-dn'}>{deltaPct.toFixed(2)}%</dd></div>
                   <div><dt>Volume</dt><dd>{active.v.toFixed(2)} M</dd></div>
-                  <div><dt>SMA 20</dt><dd>{sma20[activeIdx] !== null ? fmt(sma20[activeIdx]!, activeInst.decimals) : '—'}</dd></div>
-                  <div><dt>EMA 50</dt><dd>{ema50[activeIdx] !== null ? fmt(ema50[activeIdx]!, activeInst.decimals) : '—'}</dd></div>
-                  <div><dt>VWAP</dt><dd>{fmt(vwap[activeIdx], activeInst.decimals)}</dd></div>
+                  <div><dt>SMA 20</dt><dd>{indicatorText(sma20[activeIdx], activeInst.decimals)}</dd></div>
+                  <div><dt>EMA 50</dt><dd>{indicatorText(ema50[activeIdx], activeInst.decimals)}</dd></div>
+                  <div><dt>VWAP</dt><dd>{indicatorText(vwap[activeIdx], activeInst.decimals)}</dd></div>
                 </dl>
               </div>
             </>

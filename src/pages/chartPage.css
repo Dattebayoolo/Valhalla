@@ -275,6 +275,15 @@
   font-weight: 600;
 }
 
+.chp-v2-pop-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.chp-v2-pop-item:disabled:hover {
+  background: transparent;
+}
+
 .chp-v2-pop-swatch {
   width: 9px;
   height: 9px;
@@ -641,6 +650,12 @@
 
 .chp-v2-ind-pill button:hover {
   color: #fff;
+}
+
+.chp-v2-bb-values {
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .chp-v2-collapse {

@@ -30,6 +30,7 @@ pub struct Chart {
     pub symbol: String,
     pub currency: Option<String>,
     pub exchange: Option<String>,
+    pub exchange_timezone_name: Option<String>,
     pub price: Option<f64>,
     pub previous_close: Option<f64>,
     pub market_time: Option<i64>,
@@ -116,6 +117,7 @@ struct YahooMeta {
     symbol: String,
     currency: Option<String>,
     exchange_name: Option<String>,
+    exchange_timezone_name: Option<String>,
     regular_market_price: Option<f64>,
     regular_market_previous_close: Option<f64>,
     chart_previous_close: Option<f64>,
@@ -171,6 +173,7 @@ fn parse_chart(response: YahooResponse) -> Result<Chart, MarketError> {
         symbol: meta.symbol,
         currency: meta.currency,
         exchange: meta.exchange_name,
+        exchange_timezone_name: meta.exchange_timezone_name,
         price: meta.regular_market_price,
         previous_close: meta
             .regular_market_previous_close

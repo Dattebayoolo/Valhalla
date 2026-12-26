@@ -11,6 +11,7 @@ export type MarketChart = {
   symbol: string
   currency: string | null
   exchange: string | null
+  exchangeTimezoneName?: string | null
   price: number | null
   previousClose: number | null
   marketTime: number | null

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { FlagCircle } from '../components/FlagCircle'
 import { StockLogo } from '../components/StockLogo'
-import { fetchMarketQuotes, type MarketQuote } from '../services/marketApi'
+import { fetchMarketQuotes, fetchSecCompany, type MarketQuote, type SecCompanyData } from '../services/marketApi'
 import {
   SCREENER_PRESETS,
   SCREENER_STOCKS,
@@ -36,12 +36,45 @@ type PresetId = ScreenerPresetId | 'net-income' | 'cash' | 'new-high' | 'capital
 type IndexFilter = 'ALL' | 'SPX' | 'NDX' | 'DOW'
 type RatingFilter = 'ALL' | AnalystRating
 
+type LiveMetrics = {
+  price: number | null
+  chg1d: number | null
+  chg1w: number | null
+  chg1m: number | null
+  chg3m: number | null
+  chgYtd: number | null
+  chg1y: number | null
+  volumeM: number | null
+  relVol: number | null
+  mktCapB: number | null
+  pe: number | null
+  pb: number | null
+  ps: number | null
+  eps: number | null
+  epsGrowth: number | null
+  divYield: number | null
+  roe: number | null
+  grossMargin: number | null
+  netMargin: number | null
+  rsi14: number | null
+  beta: number | null
+  analystRating: AnalystRating | null
+  targetPrice: number | null
+  high52wDist: number | null
+  latestRevenue: number | null
+  latestNetIncome: number | null
+  totalAssets: number | null
+  cashAndEquivalents: number | null
+  operatingCashFlow: number | null
+}
+type LiveScreenerStock = Omit<ScreenerStock, keyof LiveMetrics> & LiveMetrics
+
 type ColumnDef = {
-  key: keyof ScreenerStock
+  key: keyof LiveScreenerStock
   label: string
   sub?: string
   align?: 'left' | 'right'
-  render: (s: ScreenerStock) => React.ReactNode
+  render: (s: LiveScreenerStock) => React.ReactNode
 }
 
 function fmtSignedPct(v: number | null) {
@@ -51,7 +84,8 @@ function fmtSignedPct(v: number | null) {
   return <span className={cls}>{sign}{Math.abs(v).toFixed(2)}%</span>
 }
 
-function fmtCapWithUnit(b: number) {
+function fmtCapWithUnit(b: number | null) {
+  if (b === null) return <span className="scr-ref-muted">—</span>
   if (b >= 1000) {
     return (
       <>
@@ -71,7 +105,8 @@ function fmtNum(v: number | null, suffix = '', decimals = 2) {
   return <span>{v.toFixed(decimals)}{suffix}</span>
 }
 
-function RatingBadge({ rating }: { rating: AnalystRating }) {
+function RatingBadge({ rating }: { rating: AnalystRating | null }) {
+  if (rating === null) return <span className="scr-ref-muted">—</span>
   if (rating === 'Strong buy') {
     return (
       <span className="scr-ref-rating is-strong-buy">
@@ -104,6 +139,17 @@ function RatingBadge({ rating }: { rating: AnalystRating }) {
   )
 }
 
+function fmtMoney(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return <span className="scr-ref-muted">—</span>
+  return <span>{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 }).format(value)}</span>
+}
+
+function latestSecValue(company: SecCompanyData | undefined, metric: string) {
+  return company?.financials
+    .filter((fact) => fact.metric === metric)
+    .sort((left, right) => right.periodEnd.localeCompare(left.periodEnd))[0]?.value ?? null
+}
+
 const VIEW_TABS: { id: ViewTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'performance', label: 'Performance' },
@@ -129,28 +175,28 @@ const PRIMARY_PRESETS: { id: PresetId; label: string; short?: string }[] = [
 
 const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
   extended: [
-    { key: 'price', label: 'Last price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'price', label: 'Last price', render: (s) => fmtNum(s.price, ' USD') },
     { key: 'chg1d', label: 'Regular session', render: (s) => fmtSignedPct(s.chg1d) },
-    { key: 'volumeM', label: 'Volume', render: (s) => <>{s.volumeM.toFixed(2)} M</> },
+    { key: 'volumeM', label: 'Volume', render: (s) => fmtNum(s.volumeM, ' M') },
   ],
   forecasts: [
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
-    { key: 'targetPrice', label: 'Avg target', render: (s) => <>{s.targetPrice.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
-    { key: 'analystRating', label: 'Upside', render: (s) => fmtSignedPct((s.targetPrice - s.price) / s.price * 100) },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
+    { key: 'targetPrice', label: 'Avg target', render: (s) => fmtNum(s.targetPrice, ' USD') },
+    { key: 'analystRating', label: 'Upside', render: () => fmtSignedPct(null) },
     { key: 'analystRating', label: 'Analyst rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   income: [
-    { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
-    { key: 'eps', label: 'EPS dil', sub: 'TTM', render: (s) => fmtNum(s.eps) },
-    { key: 'epsGrowth', label: 'EPS dil growth', sub: 'TTM YoY', render: (s) => fmtSignedPct(s.epsGrowth) },
-    { key: 'grossMargin', label: 'Gross margin', render: (s) => fmtNum(s.grossMargin, '%', 1) },
-    { key: 'netMargin', label: 'Net margin', render: (s) => fmtNum(s.netMargin, '%', 1) },
+    { key: 'latestRevenue', label: 'Latest revenue', render: (s) => fmtMoney(s.latestRevenue) },
+    { key: 'latestNetIncome', label: 'Latest net income', render: (s) => fmtMoney(s.latestNetIncome) },
+    { key: 'eps', label: 'Diluted EPS', render: (s) => fmtNum(s.eps, ' USD') },
+    { key: 'totalAssets', label: 'Total assets', render: (s) => fmtMoney(s.totalAssets) },
+    { key: 'operatingCashFlow', label: 'Operating cash flow', render: (s) => fmtMoney(s.operatingCashFlow) },
   ],
   overview: [
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
     { key: 'chg1d', label: 'Chg %', render: (s) => fmtSignedPct(s.chg1d) },
-    { key: 'volumeM', label: 'Vol', render: (s) => <>{s.volumeM.toFixed(2)} M</> },
-    { key: 'relVol', label: 'Rel vol', render: (s) => <>{s.relVol.toFixed(2)}</> },
+    { key: 'volumeM', label: 'Vol', render: (s) => fmtNum(s.volumeM, ' M') },
+    { key: 'relVol', label: 'Rel vol', render: (s) => fmtNum(s.relVol) },
     { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
     { key: 'pe', label: 'P/E', render: (s) => fmtNum(s.pe) },
     {
@@ -160,12 +206,12 @@ const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
       render: (s) => (s.eps === null ? <span className="scr-ref-muted">—</span> : <>{s.eps.toFixed(2)}<span className="scr-ref-unit">USD</span></>),
     },
     { key: 'epsGrowth', label: 'EPS dil growth', sub: 'TTM YoY', render: (s) => fmtSignedPct(s.epsGrowth) },
-    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => <>{s.divYield.toFixed(2)}%</> },
+    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => fmtNum(s.divYield, '%') },
     { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
     { key: 'analystRating', label: 'Analyst rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   performance: [
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
     { key: 'chg1d', label: '1D %', render: (s) => fmtSignedPct(s.chg1d) },
     { key: 'chg1w', label: '1W %', render: (s) => fmtSignedPct(s.chg1w) },
     { key: 'chg1m', label: '1M %', render: (s) => fmtSignedPct(s.chg1m) },
@@ -177,12 +223,12 @@ const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
   ],
   valuation: [
     { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
     { key: 'pe', label: 'P/E', sub: 'TTM', render: (s) => fmtNum(s.pe) },
     { key: 'pb', label: 'P/B', render: (s) => fmtNum(s.pb) },
     { key: 'ps', label: 'P/S', render: (s) => fmtNum(s.ps) },
-    { key: 'targetPrice', label: 'Avg target', render: (s) => <>{s.targetPrice.toFixed(0)}<span className="scr-ref-unit">USD</span></> },
-    { key: 'analystRating', label: 'Upside', render: (s) => fmtSignedPct(((s.targetPrice - s.price) / s.price) * 100) },
+    { key: 'targetPrice', label: 'Avg target', render: (s) => fmtNum(s.targetPrice, ' USD', 0) },
+    { key: 'analystRating', label: 'Upside', render: () => fmtSignedPct(null) },
     { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
   ],
   profitability: [
@@ -195,17 +241,17 @@ const COLUMNS_BY_VIEW: Record<ViewTab, ColumnDef[]> = {
     { key: 'sector', label: 'Sector', align: 'left', render: (s) => <span className="scr-ref-sector">{s.sector}</span> },
   ],
   technicals: [
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
     { key: 'chg1d', label: 'Chg %', render: (s) => fmtSignedPct(s.chg1d) },
-    { key: 'rsi14', label: 'RSI (14)', render: (s) => <span className={s.rsi14 >= 65 ? 'scr-ref-dn' : s.rsi14 <= 40 ? 'scr-ref-up' : ''}>{s.rsi14.toFixed(1)}</span> },
-    { key: 'beta', label: 'Beta (1Y)', render: (s) => <>{s.beta.toFixed(2)}</> },
-    { key: 'relVol', label: 'Rel vol', render: (s) => <>{s.relVol.toFixed(2)}</> },
+    { key: 'rsi14', label: 'RSI (14)', render: (s) => fmtNum(s.rsi14, '', 1) },
+    { key: 'beta', label: 'Beta (1Y)', render: (s) => fmtNum(s.beta) },
+    { key: 'relVol', label: 'Rel vol', render: (s) => fmtNum(s.relVol) },
     { key: 'high52wDist', label: 'vs 52W High', render: (s) => fmtSignedPct(s.high52wDist) },
     { key: 'analystRating', label: 'Rating', align: 'left', render: (s) => <RatingBadge rating={s.analystRating} /> },
   ],
   dividends: [
-    { key: 'price', label: 'Price', render: (s) => <>{s.price.toFixed(2)}<span className="scr-ref-unit">USD</span></> },
-    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => <>{s.divYield.toFixed(2)}%</> },
+    { key: 'price', label: 'Price', render: (s) => fmtNum(s.price, ' USD') },
+    { key: 'divYield', label: 'Div yield %', sub: 'TTM', render: (s) => fmtNum(s.divYield, '%') },
     { key: 'pe', label: 'P/E', render: (s) => fmtNum(s.pe) },
     { key: 'netMargin', label: 'Net margin', render: (s) => fmtNum(s.netMargin, '%', 1) },
     { key: 'mktCapB', label: 'Mkt cap', render: (s) => fmtCapWithUnit(s.mktCapB) },
@@ -228,18 +274,20 @@ export function ScreenerPage({
   const [showFilters, setShowFilters] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [showColumns, setShowColumns] = useState(false)
-  const [hiddenColumns, setHiddenColumns] = useState<Set<keyof ScreenerStock>>(new Set())
+  const [hiddenColumns, setHiddenColumns] = useState<Set<keyof LiveScreenerStock>>(new Set())
   const searchRef = useRef<HTMLInputElement>(null)
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('ALL')
   const [sectorFilter, setSectorFilter] = useState<string>('ALL')
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('ALL')
-  const [sortKey, setSortKey] = useState<keyof ScreenerStock>('mktCapB')
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [sortKey, setSortKey] = useState<keyof LiveScreenerStock>('symbol')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [refreshTick, setRefreshTick] = useState(180)
   const [spinning, setSpinning] = useState(false)
   const [quoteRefresh, setQuoteRefresh] = useState(0)
   const [quoteStatus, setQuoteStatus] = useState<'loading' | 'live' | 'unavailable'>('loading')
   const [quotesBySymbol, setQuotesBySymbol] = useState<Record<string, MarketQuote>>({})
+  const [secBySymbol, setSecBySymbol] = useState<Record<string, SecCompanyData>>({})
+  const secRequested = useRef(new Set<string>())
 
   useEffect(() => {
     const t = window.setInterval(() => {
@@ -274,6 +322,28 @@ export function ScreenerPage({
   }, [quoteRefresh])
 
   useEffect(() => {
+    if (view !== 'income') return
+    const controller = new AbortController()
+    const batch = SCREENER_STOCKS.slice(0, 12).filter((stock) => !secRequested.current.has(stock.symbol))
+    for (const stock of batch) secRequested.current.add(stock.symbol)
+    Promise.all(batch.map(async (stock) => {
+      try {
+        return await fetchSecCompany(stock.symbol, controller.signal)
+      } catch {
+        secRequested.current.delete(stock.symbol)
+        return null
+      }
+    })).then((companies) => {
+      if (controller.signal.aborted) return
+      setSecBySymbol((current) => ({
+        ...current,
+        ...Object.fromEntries(companies.filter((company): company is SecCompanyData => company !== null).map((company) => [company.symbol, company])),
+      }))
+    })
+    return () => controller.abort()
+  }, [view])
+
+  useEffect(() => {
     if (showSearch) searchRef.current?.focus()
   }, [showSearch])
 
@@ -284,18 +354,45 @@ export function ScreenerPage({
 
   const liveStocks = useMemo(() => SCREENER_STOCKS.map((stock) => {
     const quote = quotesBySymbol[stock.symbol]
-    if (!quote) return stock
-    const price = quote.price ?? stock.price
-    const chg1d = quote.price !== null && quote.previousClose !== null && quote.previousClose > 0
+    const price = quote?.price ?? null
+    const chg1d = quote?.price != null && quote.previousClose !== null && quote.previousClose > 0
       ? ((quote.price - quote.previousClose) / quote.previousClose) * 100
-      : stock.chg1d
-    return {
+      : null
+    const secCompany = secBySymbol[stock.symbol]
+    const liveStock: LiveScreenerStock = {
       ...stock,
       price,
       chg1d,
-      volumeM: quote.volume !== null ? quote.volume / 1_000_000 : stock.volumeM,
+      volumeM: quote?.volume != null ? quote.volume / 1_000_000 : null,
+      chg1w: null,
+      chg1m: null,
+      chg3m: null,
+      chgYtd: null,
+      chg1y: null,
+      relVol: null,
+      mktCapB: null,
+      pe: null,
+      pb: null,
+      ps: null,
+      eps: latestSecValue(secCompany, 'Diluted EPS'),
+      epsGrowth: null,
+      divYield: null,
+      roe: null,
+      grossMargin: null,
+      netMargin: null,
+      rsi14: null,
+      beta: null,
+      analystRating: null,
+      targetPrice: null,
+      high52wDist: null,
+      latestRevenue: latestSecValue(secCompany, 'Revenue'),
+      latestNetIncome: latestSecValue(secCompany, 'Net income'),
+      totalAssets: latestSecValue(secCompany, 'Total assets'),
+      cashAndEquivalents: latestSecValue(secCompany, 'Cash and equivalents'),
+      operatingCashFlow: latestSecValue(secCompany, 'Operating cash flow'),
     }
-  }), [quotesBySymbol])
+    return liveStock
+  }), [quotesBySymbol, secBySymbol])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -309,27 +406,27 @@ export function ScreenerPage({
 
       switch (preset) {
         case 'most-cap':
-          return s.mktCapB >= 500
+          return false
         case 'net-income':
-          return (s.eps ?? 0) * s.mktCapB / s.price >= 20
+          return false
         case 'cash':
           return false
         case 'new-high':
-          return s.high52wDist >= -5 && s.pe !== null && s.pe <= 25
+          return false
         case 'capital':
-          return (s.roe ?? 0) >= 25
+          return false
         case 'small-cap':
-          return s.mktCapB < 10 && s.chg1y > 10
+          return false
         case 'high-growth':
-          return (s.sector.includes('tech') || s.sector.includes('Technology')) && (s.epsGrowth ?? 0) >= 20
+          return false
         case 'strong-buy':
-          return s.analystRating === 'Strong buy'
+          return false
         case 'dividends':
-          return s.divYield >= 1.5
+          return false
         case 'undervalued':
-          return s.pe !== null && s.pe <= 20 && (s.netMargin ?? 0) > 10
+          return false
         case 'high-vol':
-          return s.relVol >= 1.05
+          return false
         default:
           return true
       }
@@ -339,9 +436,9 @@ export function ScreenerPage({
     return [...rows].sort((a, b) => {
       const av = a[sortKey]
       const bv = b[sortKey]
-      if (av === null && bv === null) return 0
-      if (av === null) return 1
-      if (bv === null) return -1
+      if (av == null && bv == null) return 0
+      if (av == null) return 1
+      if (bv == null) return -1
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * mult
       return String(av).localeCompare(String(bv)) * mult
     })
@@ -351,7 +448,7 @@ export function ScreenerPage({
   const activePresetLabel = PRIMARY_PRESETS.find((p) => p.id === preset)?.label ?? SCREENER_PRESETS.find((p) => p.id === preset)?.label ?? 'All stocks'
   const hasFilters = Boolean(query.trim()) || indexFilter !== 'ALL' || sectorFilter !== 'ALL' || ratingFilter !== 'ALL' || preset !== 'all'
 
-  function handleSort(key: keyof ScreenerStock) {
+  function handleSort(key: keyof LiveScreenerStock) {
     if (sortKey === key) {
       setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
     } else {
@@ -384,8 +481,8 @@ export function ScreenerPage({
           {quoteStatus === 'loading'
             ? 'Loading Yahoo Finance quotes…'
             : quoteStatus === 'live'
-              ? `Yahoo Finance quotes connected · ${Object.keys(quotesBySymbol).length} symbols live · fundamentals use sample data`
-              : 'Yahoo Finance unavailable · showing saved sample values'}
+              ? `Yahoo Finance quotes connected · ${Object.keys(quotesBySymbol).length} symbols live · unsupported metrics are blank`
+              : 'Yahoo Finance unavailable · quote fields are blank until live data returns'}
         </p>
 
         <div className="scr-ref-title-row">
@@ -655,8 +752,8 @@ export function ScreenerPage({
                         <StockLogo stock={stock} />
                         <span className="scr-ref-ticker-pill">{stock.symbol}</span>
                         <span className="scr-ref-name">{stock.name}</span>
-                        <span className={`scr-ref-delay ${quotesBySymbol[stock.symbol] ? 'is-live' : ''}`} aria-label={quotesBySymbol[stock.symbol] ? 'Live quote' : 'Sample quote'}>
-                          {quotesBySymbol[stock.symbol] ? 'LIVE' : 'D'}
+                        <span className={`scr-ref-delay ${quotesBySymbol[stock.symbol] ? 'is-live' : ''}`} aria-label={quotesBySymbol[stock.symbol] ? 'Live Yahoo quote' : 'Quote unavailable'}>
+                          {quotesBySymbol[stock.symbol] ? 'LIVE' : '—'}
                         </span>
                       </div>
                     </td>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { ProductPageHeader } from '../components/ProductPageHeader'
 import { MainSummaryChart } from '../components/Charts'
+import { MacroSeriesExplorer } from '../components/MacroSeriesExplorer'
+import { fetchMarketChart, fetchMarketQuotes, type MarketChart, type MarketQuote } from '../services/marketApi'
 import {
   CRYPTO_TRENDS,
   ENERGY_FUTURES,
@@ -13,7 +15,7 @@ import {
   type Timeframe,
 } from '../data/marketData'
 import { SCREENER_STOCKS } from '../data/terminalData'
-import { BOND_SCREENER_ROWS, ETF_ROWS, WORLD_MACRO_TABLE } from '../data/navbarPagesData'
+import { ETF_ROWS } from '../data/navbarPagesData'
 import './navbarPages.css'
 import './morePages.css'
 
@@ -29,6 +31,36 @@ const MARKET_SECTIONS = [
 ] as const
 
 type MarketSectionId = (typeof MARKET_SECTIONS)[number]['id']
+
+const TIMEFRAME_REQUEST: Record<Timeframe, { range: string; interval: string }> = {
+  '1D': { range: '1d', interval: '5m' },
+  '1M': { range: '1mo', interval: '1d' },
+  '3M': { range: '3mo', interval: '1d' },
+  '1Y': { range: '1y', interval: '1d' },
+  '5Y': { range: '5y', interval: '1wk' },
+  All: { range: 'max', interval: '1mo' },
+}
+
+function quoteChangePct(quote?: MarketQuote) {
+  if (!quote || quote.price == null || quote.previousClose == null || quote.previousClose === 0) return null
+  return (quote.price - quote.previousClose) / quote.previousClose * 100
+}
+
+function formatPrice(value: number | null | undefined, currency?: string | null) {
+  if (value == null || !Number.isFinite(value)) return '—'
+  const digits = value >= 100 ? 2 : value >= 1 ? 3 : 5
+  const formatted = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: digits }).format(value)
+  return currency ? `${formatted} ${currency}` : formatted
+}
+
+function formatChange(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`
+}
+
+function quoteTone(value: number | null) {
+  return value == null ? '' : value >= 0 ? 'nv-up' : 'nv-dn'
+}
 
 const SECTION_HERO: Record<MarketSectionId, { eyebrow: string; title: string; sub: string; ctaLabel: string; ctaHref: string }> = {
   indices: {
@@ -101,14 +133,81 @@ export function MarketsPage({
   const [section, setSection] = useState<MarketSectionId>(initialSection)
   const [idxCode, setIdxCode] = useState(MAJOR_INDICES[0].code)
   const [tf, setTf] = useState<Timeframe>('1D')
+  const [quotesBySymbol, setQuotesBySymbol] = useState<Record<string, MarketQuote>>({})
+  const [quotesLoading, setQuotesLoading] = useState(false)
+  const [quotesUnavailable, setQuotesUnavailable] = useState(false)
+  const [activeChart, setActiveChart] = useState<MarketChart | null>(null)
+  const [chartLoading, setChartLoading] = useState(false)
 
   useEffect(() => {
     setSection(initialSection)
   }, [initialSection])
 
   const activeIdx = MAJOR_INDICES.find((m) => m.code === idxCode) ?? MAJOR_INDICES[0]
-  const activeSeries = useMemo(() => activeIdx.series[tf] ?? activeIdx.series['1D'], [activeIdx, tf])
   const hero = SECTION_HERO[section]
+
+  const sectionSymbols = useMemo(() => {
+    switch (section) {
+      case 'indices': return MAJOR_INDICES.map((item) => item.code)
+      case 'stocks': return [...new Set([...SCREENER_STOCKS.map((item) => item.symbol), ...STOCK_GAINERS.map((item) => item.symbol), ...STOCK_LOSERS.map((item) => item.symbol)])]
+      case 'crypto': return CRYPTO_TRENDS.map((item) => item.symbol)
+      case 'futures': return [...ENERGY_FUTURES, ...METALS_FUTURES].map((item) => item.symbol)
+      case 'forex': return FX_CROSS_ROWS.map((item) => item.pair.replace(/\s*\/\s*/g, ''))
+      case 'bonds': return ['US05Y', 'US10Y', 'US30Y']
+      case 'etfs': return ETF_ROWS.map((item) => item.symbol)
+      case 'economy': return []
+    }
+  }, [section])
+
+  useEffect(() => {
+    if (sectionSymbols.length === 0) return
+    const controller = new AbortController()
+    setQuotesLoading(true)
+    setQuotesUnavailable(false)
+    fetchMarketQuotes(sectionSymbols, controller.signal)
+      .then((quotes) => {
+        setQuotesBySymbol(Object.fromEntries(quotes.map((quote) => [quote.symbol, quote])))
+        setQuotesUnavailable(quotes.length === 0)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setQuotesBySymbol({})
+          setQuotesUnavailable(true)
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setQuotesLoading(false) })
+    return () => controller.abort()
+  }, [sectionSymbols])
+
+  useEffect(() => {
+    if (section !== 'indices') return
+    const controller = new AbortController()
+    const request = TIMEFRAME_REQUEST[tf]
+    setChartLoading(true)
+    setActiveChart(null)
+    fetchMarketChart(activeIdx.code, request.range, request.interval, controller.signal)
+      .then(setActiveChart)
+      .catch(() => { if (!controller.signal.aborted) setActiveChart(null) })
+      .finally(() => { if (!controller.signal.aborted) setChartLoading(false) })
+    return () => controller.abort()
+  }, [activeIdx.code, section, tf])
+
+  const activeQuote = quotesBySymbol[activeIdx.code]
+  const activeChange = quoteChangePct(activeQuote)
+  const activeValues = activeChart?.candles.flatMap((candle) => candle.close == null ? [] : [candle.close]) ?? []
+  const activeTimes = activeChart?.candles.flatMap((candle) => candle.close == null ? [] : [new Date(candle.time * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })]) ?? []
+  const stockUniverse = useMemo(() => {
+    const bySymbol = new Map(SCREENER_STOCKS.map((stock) => [stock.symbol, { symbol: stock.symbol, name: stock.name }]))
+    for (const stock of [...STOCK_GAINERS, ...STOCK_LOSERS]) bySymbol.set(stock.symbol, { symbol: stock.symbol, name: stock.name })
+    return [...bySymbol.values()]
+  }, [])
+  const liveStockMoves = useMemo(() => stockUniverse.flatMap((stock) => {
+    const quote = quotesBySymbol[stock.symbol]
+    const change = quoteChangePct(quote)
+    return quote?.price != null && change != null ? [{ ...stock, quote, change }] : []
+  }), [stockUniverse, quotesBySymbol])
+  const liveGainers = useMemo(() => [...liveStockMoves].filter((item) => item.change > 0).sort((a, b) => b.change - a.change).slice(0, 5), [liveStockMoves])
+  const liveLosers = useMemo(() => [...liveStockMoves].filter((item) => item.change < 0).sort((a, b) => a.change - b.change).slice(0, 5), [liveStockMoves])
 
   return (
     <main id="main-content" className="lp-page product-terminal market-terminal">
@@ -142,6 +241,9 @@ export function MarketsPage({
 
       <section className="lp-section">
         <div className="lp-wrap">
+          {section !== 'economy' && <p className="lp-section-sub" role="status" style={{ margin: '0 0 18px' }}>
+            {quotesLoading ? 'Loading live Yahoo Finance quotes…' : quotesUnavailable ? 'Live market data is unavailable right now.' : `Live market data · ${Object.keys(quotesBySymbol).length} Yahoo Finance quotes`}
+          </p>}
           {section === 'indices' && (
             <section aria-label="Major indices">
               <div className="lp-section-head">
@@ -165,8 +267,8 @@ export function MarketsPage({
                     <div>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: '#fff' }}>{m.name}</div>
                       <div style={{ fontSize: 12.5, display: 'flex', gap: 8, marginTop: 2 }}>
-                        <span className="nv-mono">{m.price}</span>
-                        <span className={`nv-mono ${m.positive ? 'nv-up' : 'nv-dn'}`}>{m.change}</span>
+                        <span className="nv-mono">{formatPrice(quotesBySymbol[m.code]?.price, quotesBySymbol[m.code]?.currency)}</span>
+                        <span className={`nv-mono ${quoteTone(quoteChangePct(quotesBySymbol[m.code]))}`}>{formatChange(quoteChangePct(quotesBySymbol[m.code]))}</span>
                       </div>
                     </div>
                   </button>
@@ -177,8 +279,8 @@ export function MarketsPage({
                 <div className="nv-toolbar" style={{ marginBottom: 14 }}>
                   <div>
                     <strong style={{ fontSize: 18, color: '#fff' }}>{activeIdx.name} ({activeIdx.code})</strong>
-                    <span className={`nv-mono ${activeIdx.positive ? 'nv-up' : 'nv-dn'}`} style={{ marginLeft: 12, fontSize: 15 }}>
-                      {activeIdx.price} · {activeIdx.change}
+                    <span className={`nv-mono ${quoteTone(activeChange)}`} style={{ marginLeft: 12, fontSize: 15 }}>
+                      {formatPrice(activeQuote?.price, activeQuote?.currency)} · {formatChange(activeChange)}
                     </span>
                   </div>
                   <div className="tv-pill-tabs xs">
@@ -189,13 +291,7 @@ export function MarketsPage({
                     ))}
                   </div>
                 </div>
-                <MainSummaryChart
-                  values={activeSeries}
-                  times={activeIdx.times[tf] ?? activeIdx.times['1D']}
-                  positive={activeIdx.positive}
-                  code={activeIdx.code}
-                  theme="dark"
-                />
+                {chartLoading ? <div className="lp-muted" style={{ minHeight: 286, display: 'grid', placeItems: 'center' }}>Loading Yahoo Finance history…</div> : activeValues.length > 1 ? <MainSummaryChart values={activeValues} times={activeTimes} positive={activeChange == null || activeChange >= 0} code={activeIdx.code} theme="dark" /> : <div className="lp-muted" style={{ minHeight: 286, display: 'grid', placeItems: 'center' }}>Yahoo Finance history is unavailable for this index.</div>}
               </div>
 
               <div className="lp-table-surface">
@@ -214,9 +310,9 @@ export function MarketsPage({
                       <tr key={m.code} className={m.code === idxCode ? 'is-row-active' : ''} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(m.code)}`)}>
                         <td><strong style={{ color: '#fff' }}>{m.name}</strong></td>
                         <td className="nv-mono" style={{ color: '#8eb2ff' }}>{m.code}</td>
-                        <td className="is-right nv-mono">{m.price}</td>
-                        <td className={`is-right nv-mono ${m.positive ? 'nv-up' : 'nv-dn'}`}>{m.change}</td>
-                        <td className="is-right lp-muted">{m.currency}</td>
+                        <td className="is-right nv-mono">{formatPrice(quotesBySymbol[m.code]?.price, quotesBySymbol[m.code]?.currency)}</td>
+                        <td className={`is-right nv-mono ${quoteTone(quoteChangePct(quotesBySymbol[m.code]))}`}>{formatChange(quoteChangePct(quotesBySymbol[m.code]))}</td>
+                        <td className="is-right lp-muted">{quotesBySymbol[m.code]?.currency ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -240,22 +336,24 @@ export function MarketsPage({
                 <div className="lp-card">
                   <span className="lp-label-blue">MOMENTUM</span>
                   <h3 style={{ margin: '0 0 12px', fontSize: 18, color: '#fff' }}>Top gainers</h3>
-                  {STOCK_GAINERS.map((s) => (
+                  {liveGainers.map((s) => (
                     <div key={s.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></span>
-                      <span className="nv-mono nv-up">{s.price} ({s.change})</span>
+                      <span className="nv-mono nv-up">{formatPrice(s.quote.price, s.quote.currency)} ({formatChange(s.change)})</span>
                     </div>
                   ))}
+                  {!quotesLoading && liveGainers.length === 0 && <p className="lp-muted">No live gainers are available for the current quote universe.</p>}
                 </div>
                 <div className="lp-card">
                   <span className="lp-label-blue">DRAWDOWNS</span>
                   <h3 style={{ margin: '0 0 12px', fontSize: 18, color: '#fff' }}>Top losers</h3>
-                  {STOCK_LOSERS.map((s) => (
+                  {liveLosers.map((s) => (
                     <div key={s.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></span>
-                      <span className="nv-mono nv-dn">{s.price} ({s.change})</span>
+                      <span className="nv-mono nv-dn">{formatPrice(s.quote.price, s.quote.currency)} ({formatChange(s.change)})</span>
                     </div>
                   ))}
+                  {!quotesLoading && liveLosers.length === 0 && <p className="lp-muted">No live losers are available for the current quote universe.</p>}
                 </div>
               </div>
               <div className="lp-table-surface">
@@ -266,21 +364,22 @@ export function MarketsPage({
                       <th>Sector</th>
                       <th className="is-right">Last</th>
                       <th className="is-right">1D</th>
-                      <th className="is-right">Market cap</th>
-                      <th className="is-right">P/E</th>
+                      <th className="is-right">Volume</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {SCREENER_STOCKS.slice(0, 12).map((s) => (
+                    {SCREENER_STOCKS.slice(0, 12).map((s) => {
+                      const quote = quotesBySymbol[s.symbol]
+                      const change = quoteChangePct(quote)
+                      return (
                       <tr key={s.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(s.symbol)}`)}>
                         <td><strong style={{ color: '#fff' }}>{s.symbol}</strong> <span className="lp-muted">{s.name}</span></td>
                         <td><span className="lp-tag">{s.sector}</span></td>
-                        <td className="is-right nv-mono">${s.price.toFixed(2)}</td>
-                        <td className={`is-right nv-mono ${s.chg1d >= 0 ? 'nv-up' : 'nv-dn'}`}>{s.chg1d >= 0 ? '+' : ''}{s.chg1d.toFixed(2)}%</td>
-                        <td className="is-right nv-mono">{s.mktCapB >= 1000 ? `${(s.mktCapB / 1000).toFixed(2)}T` : `${s.mktCapB.toFixed(0)}B`}</td>
-                        <td className="is-right nv-mono">{s.pe?.toFixed(1) ?? '—'}</td>
+                        <td className="is-right nv-mono">{formatPrice(quote?.price, quote?.currency)}</td>
+                        <td className={`is-right nv-mono ${quoteTone(change)}`}>{formatChange(change)}</td>
+                        <td className="is-right nv-mono">{quote?.volume == null ? '—' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(quote.volume)}</td>
                       </tr>
-                    ))}
+                    )})}
                   </tbody>
                 </table>
               </div>
@@ -299,16 +398,19 @@ export function MarketsPage({
                 </button>
               </div>
               <div className="lp-grid-4">
-                {CRYPTO_TRENDS.map((c) => (
+                {CRYPTO_TRENDS.map((c) => {
+                  const quote = quotesBySymbol[c.symbol]
+                  const change = quoteChangePct(quote)
+                  return (
                   <article key={c.symbol} className="lp-card lp-card--interactive" role="link" tabIndex={0} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(c.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(c.symbol)}`)}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <span className="lp-label-blue" style={{ marginBottom: 0 }}>{c.symbol}</span>
-                      <span className={`nv-mono ${c.positive ? 'nv-up' : 'nv-dn'}`} style={{ fontSize: 13 }}>{c.change}</span>
+                      <span className={`nv-mono ${quoteTone(change)}`} style={{ fontSize: 13 }}>{formatChange(change)}</span>
                     </div>
                     <div className="lp-muted" style={{ fontSize: 13, marginBottom: 10 }}>{c.name}</div>
-                    <div className="nv-mono" style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{c.price}</div>
+                    <div className="nv-mono" style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{formatPrice(quote?.price, quote?.currency)}</div>
                   </article>
-                ))}
+                )})}
               </div>
             </section>
           )}
@@ -325,22 +427,28 @@ export function MarketsPage({
                 <div className="lp-card">
                   <span className="lp-label-blue">ENERGY</span>
                   <h3 style={{ margin: '0 0 14px', fontSize: 19, color: '#fff' }}>Energy futures</h3>
-                  {ENERGY_FUTURES.map((f) => (
+                  {ENERGY_FUTURES.map((f) => {
+                    const quote = quotesBySymbol[f.symbol]
+                    const change = quoteChangePct(quote)
+                    return (
                     <div key={f.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{f.symbol}</strong> · <span className="lp-muted">{f.name}</span></span>
-                      <span className={`nv-mono ${f.positive ? 'nv-up' : 'nv-dn'}`}>{f.price} ({f.change})</span>
+                      <span className={`nv-mono ${quoteTone(change)}`}>{formatPrice(quote?.price, quote?.currency)} ({formatChange(change)})</span>
                     </div>
-                  ))}
+                  )})}
                 </div>
                 <div className="lp-card">
                   <span className="lp-label-blue">METALS</span>
                   <h3 style={{ margin: '0 0 14px', fontSize: 19, color: '#fff' }}>Metals futures</h3>
-                  {METALS_FUTURES.map((f) => (
+                  {METALS_FUTURES.map((f) => {
+                    const quote = quotesBySymbol[f.symbol]
+                    const change = quoteChangePct(quote)
+                    return (
                     <div key={f.symbol} className="lp-mk-row" role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)} onKeyDown={(event) => event.key === 'Enter' && onNavigate(`#/instrument/${encodeURIComponent(f.symbol)}`)}>
                       <span><strong style={{ color: '#fff' }}>{f.symbol}</strong> · <span className="lp-muted">{f.name}</span></span>
-                      <span className={`nv-mono ${f.positive ? 'nv-up' : 'nv-dn'}`}>{f.price} ({f.change})</span>
+                      <span className={`nv-mono ${quoteTone(change)}`}>{formatPrice(quote?.price, quote?.currency)} ({formatChange(change)})</span>
                     </div>
-                  ))}
+                  )})}
                 </div>
               </div>
             </section>
@@ -362,27 +470,23 @@ export function MarketsPage({
                   <thead>
                     <tr>
                       <th>Pair</th>
+                      <th className="is-right">Last</th>
                       <th className="is-right">1D</th>
-                      <th className="is-right">1W</th>
-                      <th className="is-right">1M</th>
-                      <th className="is-right">YTD</th>
-                      <th className="is-right">1Y</th>
+                      <th className="is-right">Currency</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {FX_CROSS_ROWS.map((r) => (
-                      <tr key={r.pair} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(r.pair.replace(/\s*\/\s*/g, ''))}`)}>
+                    {FX_CROSS_ROWS.map((r) => {
+                      const symbol = r.pair.replace(/\s*\/\s*/g, '')
+                      const quote = quotesBySymbol[symbol]
+                      const change = quoteChangePct(quote)
+                      return <tr key={r.pair} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(symbol)}`)}>
                         <td><strong style={{ color: '#fff' }}>{r.pair}</strong></td>
-                        {(['1D', '1W', '1M', 'YTD', '1Y'] as const).map((k) => {
-                          const v = r.changes[k]
-                          return (
-                            <td key={k} className={`is-right nv-mono ${v >= 0 ? 'nv-up' : 'nv-dn'}`}>
-                              {v >= 0 ? '+' : ''}{v.toFixed(2)}%
-                            </td>
-                          )
-                        })}
+                        <td className="is-right nv-mono">{formatPrice(quote?.price, quote?.currency)}</td>
+                        <td className={`is-right nv-mono ${quoteTone(change)}`}>{formatChange(change)}</td>
+                        <td className="is-right lp-muted">{quote?.currency ?? '—'}</td>
                       </tr>
-                    ))}
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -404,27 +508,26 @@ export function MarketsPage({
                 <table className="nv-table">
                   <thead>
                     <tr>
-                      <th>Symbol</th>
-                      <th>Issuer</th>
-                      <th>Maturity</th>
-                      <th>Coupon</th>
+                      <th>Benchmark</th>
+                      <th>Yahoo symbol</th>
                       <th className="is-right">Yield</th>
                       <th className="is-right">1D (bps)</th>
-                      <th>Rating</th>
+                      <th>Source</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {BOND_SCREENER_ROWS.map((b) => (
-                      <tr key={b.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(b.symbol)}`)}>
-                        <td><strong className="nv-mono" style={{ color: '#8eb2ff' }}>{b.symbol}</strong></td>
-                        <td style={{ color: '#fff' }}>{b.issuer}</td>
-                        <td>{b.maturity}</td>
-                        <td className="nv-mono">{b.coupon}</td>
-                        <td className="is-right nv-mono">{b.yield.toFixed(2)}%</td>
-                        <td className={`is-right nv-mono ${b.chgBps >= 0 ? 'nv-up' : 'nv-dn'}`}>{b.chgBps >= 0 ? '+' : ''}{b.chgBps.toFixed(1)}</td>
-                        <td><span className="lp-tag">{b.rating}</span></td>
+                    {[{ symbol: 'US05Y', maturity: 'US 5 year Treasury' }, { symbol: 'US10Y', maturity: 'US 10 year Treasury' }, { symbol: 'US30Y', maturity: 'US 30 year Treasury' }].map((bond) => {
+                      const quote = quotesBySymbol[bond.symbol]
+                      const yieldPct = quote?.price == null ? null : quote.price / 10
+                      const moveBps = quote?.price == null || quote.previousClose == null ? null : (quote.price - quote.previousClose) * 10
+                      return <tr key={bond.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(bond.symbol)}`)}>
+                        <td><strong style={{ color: '#fff' }}>{bond.maturity}</strong></td>
+                        <td className="nv-mono" style={{ color: '#8eb2ff' }}>{quote?.symbol ?? bond.symbol}</td>
+                        <td className="is-right nv-mono">{yieldPct == null ? '—' : `${yieldPct.toFixed(3)}%`}</td>
+                        <td className={`is-right nv-mono ${moveBps == null ? '' : moveBps >= 0 ? 'nv-up' : 'nv-dn'}`}>{moveBps == null ? '—' : `${moveBps >= 0 ? '+' : ''}${moveBps.toFixed(1)}`}</td>
+                        <td><span className="lp-tag">Yahoo Finance</span></td>
                       </tr>
-                    ))}
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -448,69 +551,33 @@ export function MarketsPage({
                       <th>Category</th>
                       <th className="is-right">Price</th>
                       <th className="is-right">1D</th>
-                      <th className="is-right">AUM</th>
-                      <th className="is-right">Expense</th>
-                      <th className="is-right">Yield</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {ETF_ROWS.map((e) => (
-                      <tr key={e.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(e.symbol)}`)}>
+                    {ETF_ROWS.map((e) => {
+                      const quote = quotesBySymbol[e.symbol]
+                      const change = quoteChangePct(quote)
+                      return <tr key={e.symbol} style={{ cursor: 'pointer' }} onClick={() => onNavigate(`#/instrument/${encodeURIComponent(e.symbol)}`)}>
                         <td><strong className="nv-mono" style={{ color: '#8eb2ff' }}>{e.symbol}</strong></td>
                         <td><strong style={{ color: '#fff' }}>{e.name}</strong> <span className="lp-muted">· {e.issuer}</span></td>
                         <td><span className="lp-tag">{e.category}</span></td>
-                        <td className="is-right nv-mono">${e.price.toFixed(2)}</td>
-                        <td className={`is-right nv-mono ${e.chg >= 0 ? 'nv-up' : 'nv-dn'}`}>{e.chg >= 0 ? '+' : ''}{e.chg.toFixed(2)}%</td>
-                        <td className="is-right nv-mono">{e.aum}</td>
-                        <td className="is-right nv-mono">{e.expense}</td>
-                        <td className="is-right nv-mono">{e.yield}</td>
+                        <td className="is-right nv-mono">{formatPrice(quote?.price, quote?.currency)}</td>
+                        <td className={`is-right nv-mono ${quoteTone(change)}`}>{formatChange(change)}</td>
                       </tr>
-                    ))}
+                    })}
                   </tbody>
                 </table>
               </div>
             </section>
           )}
 
-          {section === 'economy' && (
-            <section aria-label="World economy snapshot">
-              <div className="lp-section-head">
-                <div>
-                  <h2 className="lp-section-title">Major economies snapshot</h2>
-                  <p className="lp-section-sub">Core growth, inflation, policy rate, and labor indicators.</p>
-                </div>
-                <button type="button" className="lp-cta-secondary lp-cta-secondary--sm" onClick={() => onNavigate('#/inflation-map')}>
-                  Global Inflation Map <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="lp-table-surface">
-                <table className="nv-table">
-                  <thead>
-                    <tr>
-                      <th>Country / Region</th>
-                      <th className="is-right">GDP YoY</th>
-                      <th className="is-right">Inflation</th>
-                      <th className="is-right">Policy rate</th>
-                      <th className="is-right">Unemployment</th>
-                      <th className="is-right">10Y yield</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {WORLD_MACRO_TABLE.map((m) => (
-                      <tr key={m.country}>
-                        <td><strong style={{ color: '#fff' }}>{m.country}</strong></td>
-                        <td className="is-right nv-mono nv-up">{m.gdp}</td>
-                        <td className="is-right nv-mono">{m.inflation}</td>
-                        <td className="is-right nv-mono">{m.rate}</td>
-                        <td className="is-right nv-mono">{m.unemployment}</td>
-                        <td className="is-right nv-mono">{m.bond10y}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+          {section === 'economy' && <section aria-label="Live macroeconomic data">
+            <div className="lp-section-head">
+              <div><h2 className="lp-section-title">Macroeconomic series</h2><p className="lp-section-sub">Search and chart published observations from central banks and statistical agencies.</p></div>
+              <button type="button" className="lp-cta-secondary lp-cta-secondary--sm" onClick={() => onNavigate('#/inflation-map')}>Global Inflation Map <ArrowRight size={14} aria-hidden="true" /></button>
+            </div>
+            <MacroSeriesExplorer />
+          </section>}
 
           {/* Cross-tool landing CTA */}
           <div className="lp-compare-cta">

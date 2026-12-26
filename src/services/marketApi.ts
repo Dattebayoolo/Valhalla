@@ -85,15 +85,49 @@ const YAHOO_SYMBOL_ALIASES: Record<string, string> = {
   VIX: '^VIX',
   DXY: 'DX-Y.NYB',
   USOIL: 'CL=F',
+  'CL1!': 'CL=F',
+  'NG1!': 'NG=F',
+  'BRN1!': 'BZ=F',
+  'RB1!': 'RB=F',
   GOLD: 'GC=F',
+  'GC1!': 'GC=F',
   SILVER: 'SI=F',
+  'SI1!': 'SI=F',
+  'HG1!': 'HG=F',
+  'PL1!': 'PL=F',
+  'PA1!': 'PA=F',
+  US10Y: '^TNX',
+  US05Y: '^FVX',
+  US30Y: '^TYX',
   EURUSD: 'EURUSD=X',
   GBPUSD: 'GBPUSD=X',
   USDJPY: 'USDJPY=X',
+  AUDUSD: 'AUDUSD=X',
+  NZDUSD: 'NZDUSD=X',
+  USDCAD: 'USDCAD=X',
+  USDCHF: 'USDCHF=X',
+  USDCNY: 'CNY=X',
+  EURGBP: 'EURGBP=X',
+  EURJPY: 'EURJPY=X',
+  GBPJPY: 'GBPJPY=X',
   BTCUSD: 'BTC-USD',
   BTCUSDT: 'BTC-USD',
+  BTC: 'BTC-USD',
   ETHUSD: 'ETH-USD',
   ETHUSDT: 'ETH-USD',
+  ETH: 'ETH-USD',
+  SOL: 'SOL-USD',
+  XRP: 'XRP-USD',
+  '000001': '000001.SS',
+  NI225: '^N225',
+  DAX: '^GDAXI',
+  UKX: '^FTSE',
+  PX1: '^FCHI',
+}
+
+export function resolveYahooSymbol(symbol: string): string {
+  const normalized = symbol.trim().toUpperCase()
+  return YAHOO_SYMBOL_ALIASES[normalized] ?? normalized
 }
 type YahooSearchWireQuote = {
   symbol?: string
@@ -127,7 +161,7 @@ export function fetchMarketChart(
   signal?: AbortSignal,
 ): Promise<MarketChart> {
   const params = new URLSearchParams({ range, interval })
-  const yahooSymbol = YAHOO_SYMBOL_ALIASES[symbol.toUpperCase()] ?? symbol
+  const yahooSymbol = resolveYahooSymbol(symbol)
   return requestJson<MarketChart>(`/api/market/chart/${encodeURIComponent(yahooSymbol)}?${params}`, signal)
 }
 
@@ -219,11 +253,16 @@ export async function searchMarketInstrument(query: string, signal?: AbortSignal
 
 export async function fetchMarketQuotes(symbols: string[], signal?: AbortSignal): Promise<MarketQuote[]> {
   const unique = [...new Set(symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))]
+  const requestedByYahoo = new Map(unique.map((symbol) => [resolveYahooSymbol(symbol), symbol]))
+  const yahooSymbols = [...new Set(unique.map(resolveYahooSymbol))]
   const batches: string[][] = []
-  for (let index = 0; index < unique.length; index += 25) batches.push(unique.slice(index, index + 25))
+  for (let index = 0; index < yahooSymbols.length; index += 25) batches.push(yahooSymbols.slice(index, index + 25))
   const replies = await Promise.all(batches.map((batch) =>
     requestJson<QuoteBatch>(`/api/market/quotes?symbols=${encodeURIComponent(batch.join(','))}`, signal),
   ))
-  return replies.flatMap((reply) => reply.quotes)
+  return replies.flatMap((reply) => reply.quotes.map((quote) => ({
+    ...quote,
+    symbol: requestedByYahoo.get(quote.symbol) ?? quote.symbol,
+  })))
 }
 

@@ -56,6 +56,8 @@ export interface NewsItem {
   sourceGlyph: string
   time: string
   headline: string
+  url?: string
+  summary?: string
 }
 
 export interface EarningsRow {

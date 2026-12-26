@@ -43,7 +43,6 @@
   padding: 0 10px;
   margin: 0;
 }
-.site-header .tv-nav-item:first-child > a { color: #5ba5ff; }
 .site-header .tv-nav-chevron {
   position: static;
   inset: auto;

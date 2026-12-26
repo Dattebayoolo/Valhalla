@@ -1,9 +1,13 @@
 pub mod config;
+pub mod dbnomics;
+pub mod finnhub;
 pub mod market;
 pub mod sec;
 
 use axum::{Json, Router, http::StatusCode, routing::get};
 use config::Config;
+use dbnomics::DbnomicsService;
+use finnhub::FinnhubService;
 use market::MarketService;
 use sec::SecService;
 use serde::Serialize;
@@ -15,6 +19,8 @@ use tower_http::{
 
 #[derive(Clone)]
 pub struct AppState {
+    pub dbnomics: Arc<DbnomicsService>,
+    pub finnhub: Arc<FinnhubService>,
     pub market: Arc<MarketService>,
     pub sec: Arc<SecService>,
 }
@@ -44,6 +50,8 @@ async fn api_not_found() -> (StatusCode, Json<serde_json::Value>) {
 pub fn app(config: &Config, state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .merge(dbnomics::routes())
+        .merge(finnhub::routes())
         .merge(market::routes())
         .merge(sec::routes())
         .fallback(api_not_found)
@@ -59,6 +67,8 @@ pub fn app(config: &Config, state: AppState) -> Router {
 
 pub fn default_state() -> Result<AppState, reqwest::Error> {
     Ok(AppState {
+        dbnomics: Arc::new(DbnomicsService::new()?),
+        finnhub: Arc::new(FinnhubService::new()?),
         market: Arc::new(MarketService::new()?),
         sec: Arc::new(SecService::new()?),
     })

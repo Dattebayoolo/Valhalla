@@ -1,6 +1,6 @@
-import type { ScreenerStock } from '../data/terminalData'
+type StockLogoItem = { symbol: string; badge: string; badgeBg: string }
 
-export function StockLogo({ stock }: { stock: ScreenerStock }) {
+export function StockLogo({ stock }: { stock: StockLogoItem }) {
   const marks: Record<string, React.ReactNode> = {
     AAPL: <path fill="currentColor" d="M15.4 4.1c.8-1 1.4-2.3 1.2-3.6-1.3.1-2.8.9-3.7 1.9-.8.9-1.5 2.3-1.3 3.5 1.4.1 2.9-.7 3.8-1.8Zm3.5 8.2c0-2.3 1.9-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.9-1.4-.2-2.7.8-3.5.8-.8 0-2-.8-3.2-.8-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.2 10.2.9 1.2 1.9 2.5 3.2 2.4 1.3 0 1.8-.8 3.4-.8 1.6 0 2.1.8 3.5.8 1.4 0 2.3-1.2 3.2-2.4.9-1.3 1.3-2.5 1.3-2.6-.1 0-2.5-1-2.5-4.6Z" transform="translate(-3 -1) scale(.98)" />,
     MSFT: <><path fill="#f25022" d="M4 4h7v7H4z"/><path fill="#7fba00" d="M12 4h7v7h-7z"/><path fill="#00a4ef" d="M4 12h7v7H4z"/><path fill="#ffb900" d="M12 12h7v7h-7z"/></>,

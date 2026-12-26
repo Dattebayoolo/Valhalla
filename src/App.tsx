@@ -51,17 +51,13 @@ import {
   CRYPTO_GAINERS,
   CRYPTO_IDEAS,
   CRYPTO_LOSERS,
-  CRYPTO_NEWS,
   CRYPTO_TRENDS,
   DXY_SERIES,
   EARNINGS_CALENDAR,
-  ECONOMIC_CALENDAR,
   ENERGY_FUTURES,
   FEATURED_IPOS,
   FOREX_IDEAS,
-  FOREX_NEWS,
   FUTURES_IDEAS,
-  FUTURES_NEWS,
   FX_CROSS_ROWS,
   HIGHEST_VOLUME_STOCKS,
   INDICATORS_AND_STRATEGIES,
@@ -71,14 +67,11 @@ import {
   SNAPSHOT_COL1_ROWS,
   STOCK_GAINERS,
   STOCK_LOSERS,
-  STOCK_NEWS,
-  TOP_STORIES,
   US_STOCK_IDEAS,
   US_STOCK_TRENDS,
   YIELD_CURVE_POINTS,
   type ChartCardItem,
   type CompactAsset,
-  type FxTimeframe,
   type NewsItem,
 } from './data/marketData'
 import {
@@ -97,11 +90,14 @@ import { ValhallaLogo } from './components/ValhallaLogo'
 import { LANGUAGES } from './components/headerNavigation'
 import { SiteFooter } from './components/SiteFooter'
 import { AccountActions } from './components/AccountActions'
+import { MarketInstrumentLogo } from './components/MarketInstrumentLogo'
+import { fetchMarketChart, fetchMarketQuotes, fetchSecCompany, searchMarketInstrument, type MarketChart, type MarketQuote, type MarketSearchResult } from './services/marketApi'
+import { fetchFinnhubNews, type FinnhubArticle, type FinnhubCategory } from './services/finnhubApi'
 import { IdeaCard, authorInitials } from './components/IdeaCard'
 import { IdeasPage } from './pages/IdeasPage'
 import { BrokersPage } from './pages/BrokersPage'
 import { ChartPage } from './pages/ChartPage'
-import { InstrumentProfilePage } from './pages/InstrumentProfilePage'
+import { InstrumentProfilePage, type InstrumentProfileTab } from './pages/InstrumentProfilePage'
 import { NewsPage } from './pages/NewsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { KbPage } from './pages/KbPage'
@@ -129,8 +125,29 @@ import './pages/pages.css'
 import './pages/landingWorkspace.css'
 import type { BillingCycle, PlanId } from './data/pricingData'
 
-const FX_TIMEFRAMES: FxTimeframe[] = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y']
 const SNAPSHOT_FUTURES = [ENERGY_FUTURES[0], ENERGY_FUTURES[1], METALS_FUTURES[0], METALS_FUTURES[2]]
+const HOME_LIVE_SYMBOLS = [...new Set([
+  ...MAJOR_INDICES.map((item) => item.code),
+  ...US_STOCK_TRENDS.map((item) => item.symbol),
+  ...HIGHEST_VOLUME_STOCKS.map((item) => item.symbol),
+  ...MOST_VOLATILE_STOCKS.map((item) => item.symbol),
+  ...STOCK_GAINERS.map((item) => item.symbol),
+  ...STOCK_LOSERS.map((item) => item.symbol),
+  ...CRYPTO_TRENDS.map((item) => item.symbol),
+  ...CRYPTO_GAINERS.map((item) => item.symbol),
+  ...CRYPTO_LOSERS.map((item) => item.symbol),
+  ...ENERGY_FUTURES.map((item) => item.symbol),
+  ...METALS_FUTURES.map((item) => item.symbol),
+  ...FX_CROSS_ROWS.map((item) => item.pair.replace(/\s*\/\s*/g, '')),
+])]
+const HOME_STOCK_ASSETS = [...new Map([
+  ...US_STOCK_TRENDS,
+  ...HIGHEST_VOLUME_STOCKS,
+  ...MOST_VOLATILE_STOCKS,
+  ...STOCK_GAINERS,
+  ...STOCK_LOSERS,
+].map((item) => [item.symbol, item])).values()]
+const HOME_CRYPTO_ASSETS = [...new Map([...CRYPTO_TRENDS, ...CRYPTO_GAINERS, ...CRYPTO_LOSERS].map((item) => [item.symbol, item])).values()]
 
 const SECTION_LINKS = [
   { id: 'stocks', label: 'US stocks' },
@@ -144,15 +161,81 @@ const SECTION_LINKS = [
 const SEARCH_CHIPS: { id: string; label: string; kinds?: string[] }[] = [
   { id: 'all', label: 'All' },
   { id: 'stocks', label: 'Stocks', kinds: ['Stock'] },
-  { id: 'funds', label: 'Funds', kinds: [] },
+  { id: 'funds', label: 'Funds', kinds: ['Fund'] },
   { id: 'futures', label: 'Futures', kinds: ['Futures', 'Metals'] },
   { id: 'forex', label: 'Forex', kinds: ['Forex'] },
   { id: 'crypto', label: 'Crypto', kinds: ['Crypto'] },
   { id: 'indices', label: 'Indices', kinds: ['Index'] },
-  { id: 'bonds', label: 'Bonds', kinds: [] },
-  { id: 'economy', label: 'Economy', kinds: [] },
-  { id: 'options', label: 'Options', kinds: [] },
+  { id: 'bonds', label: 'Bonds', kinds: ['Bonds'] },
+  { id: 'economy', label: 'Economy', kinds: ['Economy'] },
+  { id: 'options', label: 'Options', kinds: ['Options'] },
 ]
+
+const NAVBAR_YAHOO_SYMBOLS: Record<string, string> = {
+  SPX: '^GSPC', NDQ: '^NDX', NDX: '^NDX', DJI: '^DJI', VIX: '^VIX', DXY: 'DX-Y.NYB',
+  USOIL: 'CL=F', GOLD: 'GC=F', SILVER: 'SI=F', EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X',
+  USDJPY: 'USDJPY=X', BTCUSD: 'BTC-USD', BTCUSDT: 'BTC-USD', ETHUSD: 'ETH-USD', ETHUSDT: 'ETH-USD',
+}
+
+type NavbarSymbolResult = {
+  symbol: string
+  name: string
+  kind: string
+  quoteType: string
+  price: string
+  change: string
+  positive: boolean
+}
+type HomeSecReport = { symbol: string; name: string; filed: string; form: string; reportDate: string | null; eps: number | null }
+
+function searchKind(result: MarketSearchResult) {
+  switch ((result.quoteType ?? '').toUpperCase()) {
+    case 'EQUITY': return 'Stock'
+    case 'ETF':
+    case 'MUTUALFUND': return 'Fund'
+    case 'INDEX': return 'Index'
+    case 'FUTURE': return 'Futures'
+    case 'CURRENCY': return 'Forex'
+    case 'CRYPTOCURRENCY': return 'Crypto'
+    case 'OPTION': return 'Options'
+    case 'BOND': return 'Bonds'
+    default: return result.typeDisplay || result.quoteType || 'Instrument'
+  }
+}
+
+function searchPriceText(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(value)
+}
+
+function searchChangeText(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`
+}
+
+function liveQuoteChange(quote?: MarketQuote) {
+  if (quote?.price == null || quote.previousClose == null || quote.previousClose === 0) return null
+  return (quote.price - quote.previousClose) / quote.previousClose * 100
+}
+
+function liveQuotePrice(quote?: MarketQuote) {
+  if (quote?.price == null) return '—'
+  const price = new Intl.NumberFormat('en-US', { maximumFractionDigits: quote.price >= 100 ? 2 : 5 }).format(quote.price)
+  return quote.currency ? `${price} ${quote.currency}` : price
+}
+
+function finnhubStories(articles: FinnhubArticle[], category: FinnhubCategory): NewsItem[] {
+  return articles.slice(0, 12).map((article, index) => ({
+    id: `${category}-${article.id ?? `${article.datetime}-${index}`}`,
+    source: article.source || 'Finnhub',
+    sourceColor: category === 'crypto' ? '#7761d8' : category === 'forex' ? '#3d83d6' : '#12a88b',
+    sourceGlyph: (article.source || 'FH').slice(0, 1).toUpperCase(),
+    time: article.datetime ? new Date(article.datetime * 1000).toLocaleString() : 'Latest',
+    headline: article.headline,
+    url: article.url ?? undefined,
+    summary: article.summary ?? undefined,
+  }))
+}
 
 function SuperchartsShowcase({ onExplore }: { onExplore: () => void }) {
   const btcCandles = Array.from({ length: 30 }, (_, i) => {
@@ -470,8 +553,9 @@ function NewsGrid({
               <time className="tv-news-time">{n.time}</time>
             </div>
             <Heading className="tv-news-headline">
-              <a href="#top-stories">{n.headline}</a>
+              <a href={n.url || '#top-stories'} target={n.url ? '_blank' : undefined} rel={n.url ? 'noreferrer' : undefined}>{n.headline}</a>
             </Heading>
+            {n.summary && <p className="tv-news-summary">{n.summary}</p>}
           </article>
         ))}
       </div>
@@ -487,11 +571,13 @@ function CompactMiniGrid({
   items,
   linkLabel,
   href,
+  liveQuotes,
 }: {
   title: string
   items: CompactAsset[]
   linkLabel: string
   href: string
+  liveQuotes?: Record<string, MarketQuote>
 }) {
   return (
     <div className="tv-list-block">
@@ -499,6 +585,10 @@ function CompactMiniGrid({
       <div className="tv-mini-pair-grid">
         {items.map((item) => (
           <a key={item.symbol} href={href} className="tv-mini-asset-row">
+            {(() => {
+              const quote = liveQuotes?.[item.symbol]
+              const change = liveQuoteChange(quote)
+              return <>
             <span
               className="tv-circle-icon"
               style={{ background: item.badgeBg, color: item.badgeFg ?? '#fff' }}
@@ -510,9 +600,11 @@ function CompactMiniGrid({
               <span className="tv-ticker-pill">{item.symbol}</span>
             </span>
             <span className="tv-asset-quote">
-              <strong>{item.price} {item.unit && <small className="tv-quote-unit">{item.unit}</small>}</strong>
-              <span className={item.positive ? 'is-up' : 'is-dn'}>{item.change}</span>
+              <strong>{liveQuotes ? liveQuotePrice(quote) : item.price} {!liveQuotes && item.unit && <small className="tv-quote-unit">{item.unit}</small>}</strong>
+              <span className={change == null ? 'muted' : change >= 0 ? 'is-up' : 'is-dn'}>{liveQuotes ? searchChangeText(change) : item.change}</span>
             </span>
+              </>
+            })()}
           </a>
         ))}
       </div>
@@ -593,16 +685,22 @@ function TrendCarousel({
   showSparkline = false,
   label,
   theme,
+  liveQuotes,
 }: {
   items: CompactAsset[]
   showSparkline?: boolean
   label: string
   theme: 'dark' | 'light'
+  liveQuotes?: Record<string, MarketQuote>
 }) {
   return (
     <ScrollStrip className="tv-trend-strip" label={label}>
       {items.map((item) => (
         <a key={item.symbol} href="#market-summary" className="tv-trend-card">
+          {(() => {
+            const quote = liveQuotes?.[item.symbol]
+            const change = liveQuoteChange(quote)
+            return <>
           <span
             className="tv-circle-icon"
             style={{ background: item.badgeBg, color: item.badgeFg ?? '#fff' }}
@@ -613,15 +711,17 @@ function TrendCarousel({
             <div className="tv-trend-top">
               <strong>{item.symbol}</strong>
               {showSparkline && item.sparkline && (
-                <Sparkline values={item.sparkline} positive={item.positive} theme={theme} />
+                <Sparkline values={item.sparkline} positive={change == null ? item.positive : change >= 0} theme={theme} />
               )}
             </div>
             <span className="tv-trend-name">{item.name}</span>
             <div className="tv-trend-price">
-              <b>{item.price}</b>
-              <span className={item.positive ? 'is-up' : 'is-dn'}>{item.change}</span>
+              <b>{liveQuotes ? liveQuotePrice(quote) : item.price}</b>
+              <span className={change == null ? 'muted' : change >= 0 ? 'is-up' : 'is-dn'}>{liveQuotes ? searchChangeText(change) : item.change}</span>
             </div>
           </div>
+            </>
+          })()}
         </a>
       ))}
     </ScrollStrip>
@@ -694,22 +794,30 @@ function instrumentSymbolFromHash(hash: string): string | null {
   const clean = hash.replace(/^#\//, '')
   if (!clean.startsWith('instrument/')) return null
   try {
-    const symbol = decodeURIComponent(clean.slice('instrument/'.length)).trim()
+    const symbol = decodeURIComponent(clean.slice('instrument/'.length).split('/')[0]).trim()
     return symbol ? symbol.toUpperCase() : null
   } catch {
     return null
   }
 }
 
+function instrumentTabFromHash(hash: string): InstrumentProfileTab {
+  const clean = hash.replace(/^#\//, '')
+  const requested = clean.startsWith('instrument/') ? clean.slice('instrument/'.length).split('/')[1] : undefined
+  return requested === 'chart' || requested === 'stats' || requested === 'financials' || requested === 'filings' || requested === 'details'
+    ? requested
+    : 'overview'
+}
+
 export default function App() {
   const [page, setPage] = useState<PageId>(() => pageFromHash(window.location.hash))
   const [chartSymbol, setChartSymbol] = useState('PLTR')
   const [profileSymbol, setProfileSymbol] = useState(() => instrumentSymbolFromHash(window.location.hash) ?? 'PLTR')
+  const [profileTab, setProfileTab] = useState<InstrumentProfileTab>(() => instrumentTabFromHash(window.location.hash))
   const [selectedIndexCode, setSelectedIndexCode] = useState<string>('SPX')
   const [ideaTab, setIdeaTab] = useState<'editors' | 'popular'>('editors')
   const [indicatorTab, setIndicatorTab] = useState<'editors' | 'popular'>('editors')
   const [moversSession, setMoversSession] = useState<'regular' | 'extended'>('regular')
-  const [fxTf, setFxTf] = useState<FxTimeframe>('1Y')
   const [menuOpen, setMenuOpen] = useState(false)
   const [openNav, setOpenNav] = useState<string | null>(null)
   const [openUtility, setOpenUtility] = useState<'lang' | 'account' | null>(null)
@@ -736,6 +844,15 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchTab, setSearchTab] = useState<'symbols' | 'ideas' | 'scripts'>('symbols')
   const [searchCategory, setSearchCategory] = useState('all')
+  const [liveNavbarResults, setLiveNavbarResults] = useState<MarketSearchResult[]>([])
+  const [liveNavbarQuotes, setLiveNavbarQuotes] = useState<Record<string, MarketQuote>>({})
+  const [featuredNavbarQuotes, setFeaturedNavbarQuotes] = useState<Record<string, MarketQuote>>({})
+  const [homeQuotes, setHomeQuotes] = useState<Record<string, MarketQuote>>({})
+  const [homeIndexChart, setHomeIndexChart] = useState<MarketChart | null>(null)
+  const [homeChartLoading, setHomeChartLoading] = useState(false)
+  const [homeSecReports, setHomeSecReports] = useState<HomeSecReport[]>([])
+  const [homeFinnhubNews, setHomeFinnhubNews] = useState<Partial<Record<FinnhubCategory, FinnhubArticle[]>>>({})
+  const [navbarSearchStatus, setNavbarSearchStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
   const theme: 'dark' = 'dark'
   const [signupOpen, setSignupOpen] = useState(false)
   const [signupCompleted, setSignupCompleted] = useState(() => {
@@ -762,6 +879,64 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    if (page !== 'home') return
+    const controller = new AbortController()
+    fetchMarketQuotes(HOME_LIVE_SYMBOLS, controller.signal)
+      .then((quotes) => {
+        if (!controller.signal.aborted) setHomeQuotes(Object.fromEntries(quotes.map((quote) => [quote.symbol, quote])))
+      })
+      .catch(() => { if (!controller.signal.aborted) setHomeQuotes({}) })
+    return () => controller.abort()
+  }, [page])
+
+  useEffect(() => {
+    if (page !== 'home') return
+    const controller = new AbortController()
+    Promise.allSettled((['general', 'forex', 'crypto', 'merger'] as FinnhubCategory[]).map(async (category) => {
+      const response = await fetchFinnhubNews(category, controller.signal)
+      return [category, response.articles] as const
+    })).then((results) => {
+      if (controller.signal.aborted) return
+      const next: Partial<Record<FinnhubCategory, FinnhubArticle[]>> = {}
+      for (const result of results) if (result.status === 'fulfilled') next[result.value[0]] = result.value[1]
+      setHomeFinnhubNews(next)
+    })
+    return () => controller.abort()
+  }, [page])
+
+  useEffect(() => {
+    if (page !== 'home') return
+    const controller = new AbortController()
+    setHomeIndexChart(null)
+    setHomeChartLoading(true)
+    fetchMarketChart(selectedIndexCode, '1d', '5m', controller.signal)
+      .then(setHomeIndexChart)
+      .catch(() => { if (!controller.signal.aborted) setHomeIndexChart(null) })
+      .finally(() => { if (!controller.signal.aborted) setHomeChartLoading(false) })
+    return () => controller.abort()
+  }, [page, selectedIndexCode])
+
+  useEffect(() => {
+    if (page !== 'home') return
+    const controller = new AbortController()
+    Promise.all(EARNINGS_CALENDAR.slice(0, 8).map(async (item): Promise<HomeSecReport | null> => {
+      try {
+        const company = await fetchSecCompany(item.symbol, controller.signal)
+        const filing = company.filings.find((candidate) => candidate.form === '10-Q' || candidate.form === '10-K')
+        if (!filing) return null
+        const facts = company.financials.filter((fact) => fact.metric === 'Diluted EPS')
+        const eps = facts.find((fact) => fact.periodEnd === filing.reportDate)?.value ?? facts.sort((left, right) => right.periodEnd.localeCompare(left.periodEnd))[0]?.value ?? null
+        return { symbol: item.symbol, name: company.name || item.name, filed: filing.filed, form: filing.form, reportDate: filing.reportDate, eps }
+      } catch {
+        return null
+      }
+    })).then((rows) => {
+      if (!controller.signal.aborted) setHomeSecReports(rows.filter((row): row is HomeSecReport => row !== null).sort((a, b) => b.filed.localeCompare(a.filed)))
+    })
+    return () => controller.abort()
+  }, [page])
+
+  useEffect(() => {
     const syncHash = () => {
       const hash = window.location.hash
       if (hash === '#pricing') {
@@ -772,7 +947,10 @@ export default function App() {
       setPricingOpen(false)
       setPage(pageFromHash(hash))
       const instrumentSymbol = instrumentSymbolFromHash(hash)
-      if (instrumentSymbol) setProfileSymbol(instrumentSymbol)
+      if (instrumentSymbol) {
+        setProfileSymbol(instrumentSymbol)
+        setProfileTab(instrumentTabFromHash(hash))
+      }
       if (hash.startsWith('#/')) {
         setSignupOpen(false)
         setAuthMotionPaused(false)
@@ -809,6 +987,24 @@ export default function App() {
 
   const selectedIndex =
     MAJOR_INDICES.find((m) => m.code === selectedIndexCode) ?? MAJOR_INDICES[0]
+  const homeIndexQuote = homeQuotes[selectedIndexCode]
+  const homeIndexChange = liveQuoteChange(homeIndexQuote)
+  const liveHomeStocks = HOME_STOCK_ASSETS.flatMap((asset) => {
+    const quote = homeQuotes[asset.symbol]
+    const change = liveQuoteChange(quote)
+    return quote?.price != null ? [{ asset, quote, change }] : []
+  })
+  const liveHomeGainers = [...liveHomeStocks].filter((item) => item.change != null && item.change > 0).sort((a, b) => (b.change ?? 0) - (a.change ?? 0)).slice(0, 5)
+  const liveHomeLosers = [...liveHomeStocks].filter((item) => item.change != null && item.change < 0).sort((a, b) => (a.change ?? 0) - (b.change ?? 0)).slice(0, 5)
+  const liveHomeVolume = [...liveHomeStocks].filter((item) => item.quote.volume != null).sort((a, b) => (b.quote.volume ?? 0) - (a.quote.volume ?? 0)).slice(0, 6).map((item) => item.asset)
+  const liveHomeVolatile = [...liveHomeStocks].filter((item) => item.change != null).sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0)).slice(0, 6).map((item) => item.asset)
+  const liveHomeCrypto = HOME_CRYPTO_ASSETS.flatMap((asset) => {
+    const quote = homeQuotes[asset.symbol]
+    const change = liveQuoteChange(quote)
+    return quote?.price != null ? [{ asset, quote, change }] : []
+  })
+  const liveCryptoGainers = [...liveHomeCrypto].filter((item) => item.change != null && item.change > 0).sort((a, b) => (b.change ?? 0) - (a.change ?? 0)).slice(0, 5)
+  const liveCryptoLosers = [...liveHomeCrypto].filter((item) => item.change != null && item.change < 0).sort((a, b) => (a.change ?? 0) - (b.change ?? 0)).slice(0, 5)
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -892,6 +1088,70 @@ export default function App() {
     []
   )
 
+  useEffect(() => {
+    const query = searchQuery.trim()
+    if (!searchOpen || searchTab !== 'symbols' || !query) {
+      setLiveNavbarResults([])
+      setLiveNavbarQuotes({})
+      setNavbarSearchStatus('idle')
+      return
+    }
+
+    const controller = new AbortController()
+    setNavbarSearchStatus('loading')
+    setLiveNavbarResults([])
+    setLiveNavbarQuotes({})
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await searchMarketInstrument(query, controller.signal)
+        if (controller.signal.aborted) return
+        setLiveNavbarResults(response.results)
+        setNavbarSearchStatus('ready')
+        const symbols = response.results.slice(0, 30).map((result) => result.symbol)
+        if (symbols.length) {
+          try {
+            const quotes = await fetchMarketQuotes(symbols, controller.signal)
+            if (!controller.signal.aborted) {
+              setLiveNavbarQuotes(Object.fromEntries(quotes.map((quote) => [quote.symbol.toUpperCase(), quote])))
+            }
+          } catch {
+            // Yahoo search results still include live quote fields when available.
+          }
+        }
+      } catch {
+        if (!controller.signal.aborted) setNavbarSearchStatus('unavailable')
+      }
+    }, 220)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searchOpen, searchQuery, searchTab])
+
+  useEffect(() => {
+    if (!searchOpen || searchTab !== 'symbols' || searchQuery.trim()) return
+    const controller = new AbortController()
+    const requests = searchCatalog.slice(0, 12).map((item) => ({
+      displaySymbol: item.symbol,
+      yahooSymbol: NAVBAR_YAHOO_SYMBOLS[item.symbol.toUpperCase()] ?? item.symbol,
+    }))
+    fetchMarketQuotes(requests.map((item) => item.yahooSymbol), controller.signal)
+      .then((quotes) => {
+        if (controller.signal.aborted) return
+        const byYahooSymbol = new Map(quotes.map((quote) => [quote.symbol.toUpperCase(), quote]))
+        const mapped = Object.fromEntries(requests.flatMap(({ displaySymbol, yahooSymbol }) => {
+          const quote = byYahooSymbol.get(yahooSymbol.toUpperCase())
+          return quote ? [[displaySymbol, quote]] : []
+        }))
+        setFeaturedNavbarQuotes((current) => ({ ...current, ...mapped }))
+      })
+      .catch(() => {
+        // Keep the default list available, with unavailable quotes shown as dashes.
+      })
+    return () => controller.abort()
+  }, [searchOpen, searchQuery, searchTab, searchCatalog])
+
   const ideasCatalog = useMemo(() => {
     const map = new Map<string, ChartCardItem>()
     for (const item of [
@@ -919,18 +1179,46 @@ export default function App() {
   }, [])
 
   const filteredSymbols = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    let items = searchCatalog.filter(
-      (item) =>
-        !q ||
-        item.symbol.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q) ||
-        item.kind.toLowerCase().includes(q)
-    )
+    const hasQuery = Boolean(searchQuery.trim())
+    const items: NavbarSymbolResult[] = hasQuery
+      ? liveNavbarResults.map((result) => {
+        const kind = searchKind(result)
+        const quote = liveNavbarQuotes[result.symbol.toUpperCase()]
+        const price = result.regularMarketPrice ?? quote?.price
+        const percent = result.regularMarketChangePercent ?? (
+          quote?.price != null && quote.previousClose != null && quote.previousClose !== 0
+            ? ((quote.price - quote.previousClose) / quote.previousClose) * 100
+            : null
+        )
+        return {
+          symbol: result.symbol,
+          name: result.longName || result.shortName || result.symbol,
+          kind,
+          quoteType: result.quoteType || kind,
+          price: searchPriceText(price),
+          change: searchChangeText(percent),
+          positive: percent == null || percent >= 0,
+        }
+      })
+      : searchCatalog.slice(0, 12).map((item) => {
+        const quote = featuredNavbarQuotes[item.symbol]
+        const percent = quote?.price != null && quote.previousClose != null && quote.previousClose !== 0
+          ? ((quote.price - quote.previousClose) / quote.previousClose) * 100
+          : null
+        return {
+          symbol: item.symbol,
+          name: item.name,
+          kind: item.kind,
+          quoteType: item.kind,
+          price: searchPriceText(quote?.price),
+          change: searchChangeText(percent),
+          positive: percent == null || percent >= 0,
+        }
+      })
     const chip = SEARCH_CHIPS.find((c) => c.id === searchCategory)
-    if (chip?.kinds) items = items.filter((item) => chip.kinds!.includes(item.kind))
-    return q ? items : items.slice(0, 12)
-  }, [searchQuery, searchCatalog, searchCategory])
+    if (chip?.kinds) return items.filter((item) => chip.kinds!.includes(item.kind))
+    return items
+  }, [searchQuery, searchCatalog, searchCategory, liveNavbarResults, liveNavbarQuotes, featuredNavbarQuotes])
 
   const filteredIdeas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -960,10 +1248,12 @@ export default function App() {
       .slice(0, 20)
   }, [searchQuery, scriptsCatalog])
 
-  const fxMaxAbs = useMemo(
-    () => Math.max(...FX_CROSS_ROWS.map((r) => Math.abs(r.changes[fxTf])), 1),
-    [fxTf]
-  )
+  const liveFxRows = FX_CROSS_ROWS.flatMap((row) => {
+    const symbol = row.pair.replace(/\s*\/\s*/g, '')
+    const quote = homeQuotes[symbol]
+    return quote ? [{ row, quote, change: liveQuoteChange(quote) }] : []
+  })
+  const fxMaxAbs = Math.max(...liveFxRows.flatMap((row) => row.change == null ? [] : [Math.abs(row.change)]), 1)
 
   function handleSignup(e: FormEvent) {
     e.preventDefault()
@@ -1152,7 +1442,7 @@ export default function App() {
     navigateToPage('chart')
   }
 
-  function openInstrumentProfile(symbol: string) {
+  function openInstrumentProfile(symbol: string, tab: InstrumentProfileTab = 'overview') {
     const normalized = symbol.trim().toUpperCase()
     if (!normalized) return
     closeNav()
@@ -1163,8 +1453,10 @@ export default function App() {
     setPricingOpen(false)
     setSignupOpen(false)
     setProfileSymbol(normalized)
+    setProfileTab(tab)
     setPage('instrument')
-    const hash = `#/instrument/${encodeURIComponent(normalized)}`
+    const tabSuffix = tab === 'overview' ? '' : `/${tab}`
+    const hash = `#/instrument/${encodeURIComponent(normalized)}${tabSuffix}`
     if (window.location.hash !== hash) window.history.pushState(null, '', hash)
     window.scrollTo({ top: 0 })
   }
@@ -1176,7 +1468,7 @@ export default function App() {
     }
     const instrumentSymbol = instrumentSymbolFromHash(hash)
     if (instrumentSymbol) {
-      openInstrumentProfile(instrumentSymbol)
+      openInstrumentProfile(instrumentSymbol, instrumentTabFromHash(hash))
       return
     }
     const clean = hash.replace(/^#\//, '')
@@ -1199,7 +1491,7 @@ export default function App() {
       const instrumentSymbol = instrumentSymbolFromHash(href)
       if (instrumentSymbol) {
         e.preventDefault()
-        openInstrumentProfile(instrumentSymbol)
+        openInstrumentProfile(instrumentSymbol, instrumentTabFromHash(href))
         return
       }
       if (PAGE_IDS.includes(candidate as PageId)) {
@@ -1302,6 +1594,8 @@ export default function App() {
       {page === 'instrument' && (
         <InstrumentProfilePage
           symbol={profileSymbol}
+          activeTab={profileTab}
+          onSelectTab={(tab) => openInstrumentProfile(profileSymbol, tab)}
           onOpenChart={openChartForSymbol}
           onNavigate={navigateHash}
         />
@@ -1428,10 +1722,10 @@ export default function App() {
                           )}
                         </div>
                         <div className="tv-summary-price-line">
-                          <span className="tv-summary-price">{selectedIndex.price}</span>
-                          <span className="tv-summary-curr">{selectedIndex.currency}</span>
-                          <span className={`tv-summary-delta ${selectedIndex.positive ? 'is-up' : 'is-dn'}`}>
-                            {selectedIndex.change}
+                          <span className="tv-summary-price">{liveQuotePrice(homeIndexQuote)}</span>
+                          <span className="tv-summary-curr">{homeIndexQuote?.currency ?? '—'}</span>
+                          <span className={`tv-summary-delta ${homeIndexChange == null ? '' : homeIndexChange >= 0 ? 'is-up' : 'is-dn'}`}>
+                            {searchChangeText(homeIndexChange)}
                           </span>
                         </div>
                       </div>
@@ -1439,13 +1733,13 @@ export default function App() {
 
                   </div>
 
-                  <MainSummaryChart
-                    values={selectedIndex.series['1D']}
-                    times={selectedIndex.times['1D']}
-                    positive={selectedIndex.positive}
+                  {homeIndexChart && homeIndexChart.candles.some((candle) => candle.close != null) ? <MainSummaryChart
+                    values={homeIndexChart.candles.flatMap((candle) => candle.close == null ? [] : [candle.close])}
+                    times={homeIndexChart.candles.flatMap((candle) => candle.close == null ? [] : [new Date(candle.time * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })])}
+                    positive={homeIndexChange == null || homeIndexChange >= 0}
                     code={selectedIndex.code}
                     theme={theme}
-                  />
+                  /> : <div style={{ minHeight: 286, display: 'grid', placeItems: 'center', color: 'var(--muted)' }}>{homeChartLoading ? 'Loading live Yahoo Finance index history…' : 'Yahoo Finance index history is unavailable.'}</div>}
                 </div>
 
                 <aside className="tv-indices-panel" aria-label="Major indices">
@@ -1474,8 +1768,8 @@ export default function App() {
                           <span className="tv-ticker-pill">{item.code}</span>
                         </span>
                         <span className="tv-asset-quote">
-                          <strong>{item.price} <small className="tv-quote-unit">{item.currency}</small></strong>
-                          <span className={item.positive ? 'is-up' : 'is-dn'}>{item.change}</span>
+                          <strong>{liveQuotePrice(homeQuotes[item.code])}</strong>
+                          <span className={liveQuoteChange(homeQuotes[item.code]) == null ? 'muted' : liveQuoteChange(homeQuotes[item.code])! >= 0 ? 'is-up' : 'is-dn'}>{searchChangeText(liveQuoteChange(homeQuotes[item.code]))}</span>
                         </span>
                       </button>
                     ))}
@@ -1701,7 +1995,7 @@ export default function App() {
             {/* Top stories */}
             <section id="top-stories" className="tv-section tv-top-stories-section">
               <SectionHeading title="Top stories" href="#top-stories" />
-              <NewsGrid items={TOP_STORIES} headingTag="h3" />
+              <NewsGrid items={finnhubStories(homeFinnhubNews.general ?? [], 'general')} headingTag="h3" />
             </section>
 
             {/* US stocks */}
@@ -1713,7 +2007,7 @@ export default function App() {
               />
 
               <h3 className="tv-sub-title tv-sub-title-static">Community trends</h3>
-              <TrendCarousel items={US_STOCK_TRENDS} showSparkline label="US stock trends" theme={theme} />
+              <TrendCarousel items={US_STOCK_TRENDS} showSparkline label="US stock trends" theme={theme} liveQuotes={homeQuotes} />
 
               <div className="tv-subsection">
                 <SubHeading title="Trade ideas" href="#/ideas" />
@@ -1730,15 +2024,17 @@ export default function App() {
               <div className="tv-two-col tv-subsection">
                 <CompactMiniGrid
                   title="Highest volume stocks"
-                  items={HIGHEST_VOLUME_STOCKS}
+                  items={liveHomeVolume}
                   linkLabel="See all most actively traded stocks"
                   href="#stocks"
+                  liveQuotes={homeQuotes}
                 />
                 <CompactMiniGrid
                   title="Most volatile stocks"
-                  items={MOST_VOLATILE_STOCKS}
+                  items={liveHomeVolatile}
                   linkLabel="See all stocks with biggest price changes"
                   href="#stocks"
+                  liveQuotes={homeQuotes}
                 />
               </div>
 
@@ -1764,17 +2060,18 @@ export default function App() {
                   </div>
                   {moversSession === 'regular' ? (
                     <div className="tv-ranked-list">
-                      {STOCK_GAINERS.map((s) => (
-                        <div key={s.symbol} className="tv-ranked-row">
-                          <span className="tv-circle-icon" style={{ background: s.badgeBg }}>{s.badge}</span>
+                      {liveHomeGainers.map(({ asset, quote, change }) => (
+                        <div key={asset.symbol} className="tv-ranked-row">
+                          <span className="tv-circle-icon" style={{ background: asset.badgeBg }}>{asset.badge}</span>
                           <span className="tv-asset-info">
-                            <strong>{s.name}</strong>
-                            <span className="tv-ticker-pill">{s.symbol}</span>
+                            <strong>{asset.name}</strong>
+                            <span className="tv-ticker-pill">{asset.symbol}</span>
                           </span>
-                          <span className="tv-ranked-price">{s.price}</span>
-                          <span className="tv-pct-pill is-up">{s.change}</span>
+                          <span className="tv-ranked-price">{liveQuotePrice(quote)}</span>
+                          <span className="tv-pct-pill is-up">{searchChangeText(change)}</span>
                         </div>
                       ))}
+                      {liveHomeGainers.length === 0 && <p className="tv-muted">Live stock mover data is unavailable.</p>}
                     </div>
                   ) : (
                     <div className="tv-empty-box">
@@ -1806,17 +2103,18 @@ export default function App() {
                   </div>
                   {moversSession === 'regular' ? (
                     <div className="tv-ranked-list">
-                      {STOCK_LOSERS.map((s) => (
-                        <div key={s.symbol} className="tv-ranked-row">
-                          <span className="tv-circle-icon" style={{ background: s.badgeBg }}>{s.badge}</span>
+                      {liveHomeLosers.map(({ asset, quote, change }) => (
+                        <div key={asset.symbol} className="tv-ranked-row">
+                          <span className="tv-circle-icon" style={{ background: asset.badgeBg }}>{asset.badge}</span>
                           <span className="tv-asset-info">
-                            <strong>{s.name}</strong>
-                            <span className="tv-ticker-pill">{s.symbol}</span>
+                            <strong>{asset.name}</strong>
+                            <span className="tv-ticker-pill">{asset.symbol}</span>
                           </span>
-                          <span className="tv-ranked-price">{s.price}</span>
-                          <span className="tv-pct-pill is-dn">{s.change}</span>
+                          <span className="tv-ranked-price">{liveQuotePrice(quote)}</span>
+                          <span className="tv-pct-pill is-dn">{searchChangeText(change)}</span>
                         </div>
                       ))}
+                      {liveHomeLosers.length === 0 && <p className="tv-muted">Live stock mover data is unavailable.</p>}
                     </div>
                   ) : (
                     <div className="tv-empty-box">
@@ -1832,24 +2130,22 @@ export default function App() {
               {/* Earnings Calendar & IPO Calendar */}
               <div className="tv-two-col tv-subsection">
                 <div className="tv-list-block">
-                  <SubHeading title="Earnings Calendar" href="#economy" />
+                  <SubHeading title="Recent SEC earnings reports" href="#economy" />
+                  <p className="tv-muted">Reported filings from SEC EDGAR. The configured free feeds do not provide future earnings dates or consensus estimates.</p>
                   <table className="tv-earnings-table">
                     <thead>
                       <tr>
                         <th>Symbol</th>
-                        <th className="num">Actual</th>
-                        <th className="num">Estimate</th>
+                        <th>Filed</th>
+                        <th className="num">Diluted EPS</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {EARNINGS_CALENDAR.map((row) => {
-                        const [month, day] = row.date.split(' ')
-                        return (
-                          <tr key={row.symbol}>
+                      {homeSecReports.map((row) => (
+                          <tr key={`${row.symbol}-${row.filed}`}>
                             <td>
                               <div className="tv-earn-cell">
-                                <span className="tv-earn-date"><em>{month}</em><strong>{day}</strong></span>
-                                <span className="tv-circle-icon sm" style={{ background: row.badgeBg }}>
+                                <span className="tv-circle-icon sm" style={{ background: '#20242a' }}>
                                   {row.symbol.slice(0, 1)}
                                 </span>
                                 <div>
@@ -1858,24 +2154,24 @@ export default function App() {
                                 </div>
                               </div>
                             </td>
-                            <td className={`num ${row.epsAct !== '—' ? 'is-up' : 'muted'}`}>{row.epsAct}</td>
-                            <td className="num muted">{row.epsEst}</td>
+                            <td>{row.filed}<small> · {row.form}</small></td>
+                            <td className="num">{row.eps == null ? '—' : `${row.eps.toFixed(2)} USD`}</td>
                           </tr>
-                        )
-                      })}
+                      ))}
+                      {homeSecReports.length === 0 && <tr><td colSpan={3}>Loading SEC filings or no reports are available.</td></tr>}
                     </tbody>
                   </table>
                   <a href="#economy" className="tv-blue-link">See all events <ChevronRight size={15} /></a>
                 </div>
 
                 <div className="tv-list-block">
-                  <SubHeading title="IPO Calendar" href="#stocks" />
+                  <SubHeading title="IPO Calendar" href="#/calendar" />
                   <div className="tv-ipo-empty">
                     <Telescope size={42} strokeWidth={1.35} />
-                    <strong>No upcoming IPOs in USA</strong>
-                    <p>There are no IPOs planned in the next 30 days.</p>
-                    <button type="button" className="tv-dark-pill-btn" onClick={() => openAuth()}>
-                      See IPOs worldwide
+                    <strong>IPO events are not connected</strong>
+                    <p>The configured feeds do not include upcoming IPO dates.</p>
+                    <button type="button" className="tv-dark-pill-btn" onClick={() => navigateHash('#/calendar')}>
+                      Open calendar
                     </button>
                   </div>
                 </div>
@@ -1883,7 +2179,7 @@ export default function App() {
 
               <div className="tv-subsection">
                 <SubHeading title="US stocks news" href="#top-stories" />
-                <NewsGrid items={STOCK_NEWS} />
+                <NewsGrid items={finnhubStories(homeFinnhubNews.general ?? [], 'general')} />
               </div>
             </section>
 
@@ -1891,7 +2187,7 @@ export default function App() {
             <section id="crypto" className="tv-section tv-section-major tv-crypto-section">
               <SectionHeading title="Crypto" href="#crypto" />
               <h3 className="tv-sub-title tv-sub-title-static">Community trends</h3>
-              <TrendCarousel items={CRYPTO_TRENDS} label="crypto trends" theme={theme} />
+              <TrendCarousel items={CRYPTO_TRENDS} label="crypto trends" theme={theme} liveQuotes={homeQuotes} />
 
               <div className="tv-subsection">
                 <SubHeading title="Trade ideas" href="#/ideas" />
@@ -1909,17 +2205,18 @@ export default function App() {
                 <div className="tv-list-block">
                   <SubHeading title="Crypto gainers" href="#crypto" />
                   <div className="tv-ranked-list">
-                    {CRYPTO_GAINERS.map((coin) => (
-                      <div key={coin.symbol} className="tv-ranked-row">
-                        <span className="tv-circle-icon" style={{ background: coin.badgeBg }}>{coin.badge}</span>
+                    {liveCryptoGainers.map(({ asset, quote, change }) => (
+                      <div key={asset.symbol} className="tv-ranked-row">
+                        <span className="tv-circle-icon" style={{ background: asset.badgeBg }}>{asset.badge}</span>
                         <span className="tv-asset-info">
-                          <strong>{coin.name}</strong>
-                          <span className="tv-ticker-pill">{coin.symbol}</span>
+                          <strong>{asset.name}</strong>
+                          <span className="tv-ticker-pill">{asset.symbol}</span>
                         </span>
-                        <span className="tv-ranked-price">{coin.price}</span>
-                        <span className="tv-pct-pill is-up">{coin.change}</span>
+                        <span className="tv-ranked-price">{liveQuotePrice(quote)}</span>
+                        <span className="tv-pct-pill is-up">{searchChangeText(change)}</span>
                       </div>
                     ))}
+                    {liveCryptoGainers.length === 0 && <p className="tv-muted">Live crypto mover data is unavailable.</p>}
                   </div>
                   <a href="#crypto" className="tv-blue-link">See all coins with largest daily growth <ChevronRight size={15} /></a>
                 </div>
@@ -1927,17 +2224,18 @@ export default function App() {
                 <div className="tv-list-block">
                   <SubHeading title="Crypto losers" href="#crypto" />
                   <div className="tv-ranked-list">
-                    {CRYPTO_LOSERS.map((coin) => (
-                      <div key={coin.symbol} className="tv-ranked-row">
-                        <span className="tv-circle-icon" style={{ background: coin.badgeBg }}>{coin.badge}</span>
+                    {liveCryptoLosers.map(({ asset, quote, change }) => (
+                      <div key={asset.symbol} className="tv-ranked-row">
+                        <span className="tv-circle-icon" style={{ background: asset.badgeBg }}>{asset.badge}</span>
                         <span className="tv-asset-info">
-                          <strong>{coin.name}</strong>
-                          <span className="tv-ticker-pill">{coin.symbol}</span>
+                          <strong>{asset.name}</strong>
+                          <span className="tv-ticker-pill">{asset.symbol}</span>
                         </span>
-                        <span className="tv-ranked-price">{coin.price}</span>
-                        <span className="tv-pct-pill is-dn">{coin.change}</span>
+                        <span className="tv-ranked-price">{liveQuotePrice(quote)}</span>
+                        <span className="tv-pct-pill is-dn">{searchChangeText(change)}</span>
                       </div>
                     ))}
+                    {liveCryptoLosers.length === 0 && <p className="tv-muted">Live crypto mover data is unavailable.</p>}
                   </div>
                   <a href="#crypto" className="tv-blue-link">See all coins with largest daily drop <ChevronRight size={15} /></a>
                 </div>
@@ -1945,7 +2243,7 @@ export default function App() {
 
               <div className="tv-subsection">
                 <SubHeading title="Crypto news" href="#top-stories" />
-                <NewsGrid items={CRYPTO_NEWS} />
+                <NewsGrid items={finnhubStories(homeFinnhubNews.crypto ?? [], 'crypto')} />
               </div>
             </section>
 
@@ -1968,18 +2266,20 @@ export default function App() {
                   items={ENERGY_FUTURES}
                   linkLabel="See all energy futures"
                   href="#futures"
+                  liveQuotes={homeQuotes}
                 />
                 <CompactMiniGrid
                   title="Metals futures"
                   items={METALS_FUTURES}
                   linkLabel="See all metals futures"
                   href="#futures"
+                  liveQuotes={homeQuotes}
                 />
               </div>
 
               <div className="tv-subsection">
                 <SubHeading title="Futures news" href="#top-stories" />
-                <NewsGrid items={FUTURES_NEWS} />
+                <NewsGrid items={finnhubStories(homeFinnhubNews.general ?? [], 'general')} />
               </div>
             </section>
 
@@ -2008,10 +2308,10 @@ export default function App() {
                   <span />
                 </div>
                 <div className="tv-fx-chart">
-                  {FX_CROSS_ROWS.map((row) => {
-                    const val = row.changes[fxTf]
-                    const isPos = val >= 0
-                    const widthPct = Math.max(4, (Math.abs(val) / fxMaxAbs) * 100)
+                  {liveFxRows.map(({ row, quote, change }) => {
+                    const val = change
+                    const isPos = val != null && val >= 0
+                    const widthPct = val == null ? 0 : Math.max(4, (Math.abs(val) / fxMaxAbs) * 100)
                     return (
                       <div key={row.pair} className="tv-fx-row">
                         <div className="tv-fx-pair">
@@ -2020,43 +2320,28 @@ export default function App() {
                         </div>
                         <div className="tv-fx-bars">
                           <div className="tv-fx-half left">
-                            {!isPos && <i className="is-dn" style={{ width: `${widthPct}%` }} />}
+                            {val != null && !isPos && <i className="is-dn" style={{ width: `${widthPct}%` }} />}
                           </div>
                           <span className="tv-fx-axis" />
                           <div className="tv-fx-half right">
-                            {isPos && <i className="is-up" style={{ width: `${widthPct}%` }} />}
+                            {val != null && isPos && <i className="is-up" style={{ width: `${widthPct}%` }} />}
                           </div>
                         </div>
                         <div className="tv-fx-quote">
-                          <span>{row.price}</span>
-                          <b className={isPos ? 'is-up' : 'is-dn'}>
-                            {isPos ? '+' : '−'}{Math.abs(val).toFixed(2)}%
-                          </b>
+                          <span>{liveQuotePrice(quote)}</span>
+                          <b className={val == null ? 'muted' : isPos ? 'is-up' : 'is-dn'}>{searchChangeText(val)}</b>
                         </div>
                       </div>
                     )
                   })}
                 </div>
-                <div className="tv-fx-tf-row" role="tablist" aria-label="Forex performance timeframe">
-                  {FX_TIMEFRAMES.map((tf) => (
-                    <button
-                      key={tf}
-                      type="button"
-                      role="tab"
-                      aria-selected={fxTf === tf}
-                      className={fxTf === tf ? 'is-active' : ''}
-                      onClick={() => setFxTf(tf)}
-                    >
-                      {tf}
-                    </button>
-                  ))}
-                </div>
+                <p className="tv-muted">Daily change from Yahoo Finance. Historical period comparisons are available in the FX Cross Rates page when connected.</p>
                 <a href="#/forex-cross-rates" className="tv-blue-link">See all rates <ChevronRight size={15} /></a>
               </div>
 
               <div className="tv-subsection">
                 <SubHeading title="Forex news" href="#top-stories" />
-                <NewsGrid items={FOREX_NEWS} />
+                <NewsGrid items={finnhubStories(homeFinnhubNews.forex ?? [], 'forex')} />
               </div>
             </section>
 
@@ -2070,31 +2355,10 @@ export default function App() {
               </a>
 
               <div className="tv-subsection">
-                <SubHeading title="Economic Calendar" href="#economy" />
-                <ScrollStrip className="tv-econ-scroll" label="economic calendar">
-                  {ECONOMIC_CALENDAR.map((ev) => (
-                    <article key={ev.id} className="tv-econ-card">
-                      <div className="tv-econ-when">
-                        <span>{ev.when}</span>
-                        <span className="tv-impact-bars" aria-label={`Impact ${ev.impact} of 3`}>
-                          {[1, 2, 3].map((lvl) => (
-                            <i key={lvl} className={lvl <= ev.impact ? 'is-on' : ''} />
-                          ))}
-                        </span>
-                      </div>
-                      <div className="tv-econ-title">
-                        <FlagCircle code={ev.country} size={20} />
-                        <strong>{ev.title}</strong>
-                      </div>
-                      <div className="tv-econ-stats">
-                        <div><span>Actual</span><b>{ev.actual}</b></div>
-                        <div><span>Forecast</span><b>{ev.forecast}</b></div>
-                        <div><span>Prior</span><b>{ev.prior}</b></div>
-                      </div>
-                    </article>
-                  ))}
-                </ScrollStrip>
-                <a href="#economy" className="tv-blue-link">See all market events <ChevronRight size={15} /></a>
+                <SubHeading title="Economic and market news" href="#top-stories" />
+                <NewsGrid items={finnhubStories(homeFinnhubNews.general ?? [], 'general')} />
+                <p className="tv-muted">Finnhub provides current headlines. Historical economic series are available in Calendar → Macro data; event forecasts are not included in the configured feeds.</p>
+                <a href="#/calendar" className="tv-blue-link">Open macro data explorer <ChevronRight size={15} /></a>
               </div>
             </section>
 
@@ -2227,9 +2491,7 @@ export default function App() {
                       openInstrumentProfile(res.symbol)
                     }}
                   >
-                    <span className="tv-search-row-logo" style={{ background: res.badgeBg }}>
-                      {res.badge}
-                    </span>
+                    <MarketInstrumentLogo symbol={res.symbol} name={res.name} quoteType={res.kind} size="search" />
                     <span className="tv-search-row-main">
                       <span className="tv-search-row-title">{res.symbol}</span>
                       <span className="tv-search-row-meta">
@@ -2241,12 +2503,18 @@ export default function App() {
                       <span className="tv-search-row-kind">{res.kind}</span>
                       <span className="tv-search-row-quote">
                         <span>{res.price}</span>
-                        <span className={res.positive ? 'is-up' : 'is-dn'}>{res.change}</span>
+                        <span className={res.change === '—' ? undefined : res.positive ? 'is-up' : 'is-dn'}>{res.change}</span>
                       </span>
                     </span>
                   </button>
                 ))}
-              {searchTab === 'symbols' && filteredSymbols.length === 0 && (
+              {searchTab === 'symbols' && searchQuery.trim() && navbarSearchStatus === 'loading' && (
+                <p className="tv-search-empty">Searching Yahoo Finance…</p>
+              )}
+              {searchTab === 'symbols' && searchQuery.trim() && navbarSearchStatus === 'unavailable' && (
+                <p className="tv-search-empty">Yahoo Finance search is unavailable right now. Try again in a moment.</p>
+              )}
+              {searchTab === 'symbols' && navbarSearchStatus === 'ready' && filteredSymbols.length === 0 && (
                 <p className="tv-search-empty">No markets found for “{searchQuery}”.</p>
               )}
               {searchTab === 'ideas' &&

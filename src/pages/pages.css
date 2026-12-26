@@ -2776,6 +2776,25 @@
   transform: translateY(-2px);
 }
 
+.nws-data-status,
+.nws-data-note {
+  margin: 0 0 16px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.nws-summary {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 11px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
 .nws-meta {
   display: flex;
   align-items: center;

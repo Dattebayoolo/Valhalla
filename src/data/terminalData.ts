@@ -32,6 +32,11 @@ export type ScreenerStock = {
   analystRating: AnalystRating
   targetPrice: number
   high52wDist: number
+  latestRevenue?: number | null
+  latestNetIncome?: number | null
+  totalAssets?: number | null
+  cashAndEquivalents?: number | null
+  operatingCashFlow?: number | null
 }
 
 export const SCREENER_STOCKS: ScreenerStock[] = [

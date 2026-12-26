@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BarChart3, ChevronRight, Clock3, Info, LoaderCircle } from 'lucide-react'
+import { ArrowUpRight, BarChart3, Camera, ChevronRight, Clock3, Code2, Expand, Info, LoaderCircle } from 'lucide-react'
+import { MarketInstrumentLogo } from '../components/MarketInstrumentLogo'
 import {
   fetchMarketChart,
   fetchSecCompany,
@@ -8,6 +9,7 @@ import {
   type MarketSearchResult,
   type SecCompanyData,
 } from '../services/marketApi'
+import { fetchFinnhubCompanyNews, type FinnhubArticle } from '../services/finnhubApi'
 import './instrumentProfile.css'
 
 const RANGES = [
@@ -25,6 +27,16 @@ const RANGES = [
 type ProfileRange = typeof RANGES[number]['id']
 type ProfileStatus = 'loading' | 'live' | 'unavailable'
 type FilingFilter = 'All' | '10-K' | '10-Q' | '8-K' | 'Form 4'
+export type InstrumentProfileTab = 'overview' | 'chart' | 'stats' | 'financials' | 'filings' | 'details'
+
+const PROFILE_TABS: { id: InstrumentProfileTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'chart', label: 'Chart' },
+  { id: 'stats', label: 'Key stats' },
+  { id: 'financials', label: 'Financials' },
+  { id: 'filings', label: 'Filings & insider trades' },
+  { id: 'details', label: 'Instrument details' },
+]
 
 function priceText(value: number | null, currency?: string | null) {
   if (value === null || !Number.isFinite(value)) return '—'
@@ -104,10 +116,14 @@ function ProfileChart({ chart, symbol, range }: { chart: MarketChart | null; sym
 
 export function InstrumentProfilePage({
   symbol,
+  activeTab,
+  onSelectTab,
   onOpenChart,
   onNavigate,
 }: {
   symbol: string
+  activeTab: InstrumentProfileTab
+  onSelectTab: (tab: InstrumentProfileTab) => void
   onOpenChart: (symbol: string) => void
   onNavigate: (hash: string) => void
 }) {
@@ -119,7 +135,10 @@ export function InstrumentProfilePage({
   const [secData, setSecData] = useState<SecCompanyData | null>(null)
   const [secStatus, setSecStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const [secError, setSecError] = useState('')
+  const [companyNews, setCompanyNews] = useState<FinnhubArticle[]>([])
+  const [companyNewsStatus, setCompanyNewsStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
   const [filingFilter, setFilingFilter] = useState<FilingFilter>('All')
+  const [embedCopied, setEmbedCopied] = useState(false)
   const activeRange = RANGES.find((item) => item.id === range) ?? RANGES[0]
 
   useEffect(() => {
@@ -174,6 +193,27 @@ export function InstrumentProfilePage({
     return () => controller.abort()
   }, [symbol])
 
+  useEffect(() => {
+    if (activeTab !== 'overview' || instrument?.quoteType?.toUpperCase() !== 'EQUITY') {
+      setCompanyNewsStatus('idle')
+      setCompanyNews([])
+      return
+    }
+    const controller = new AbortController()
+    const to = new Date().toISOString().slice(0, 10)
+    const from = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    setCompanyNewsStatus('loading')
+    setCompanyNews([])
+    fetchFinnhubCompanyNews(symbol, from, to, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return
+        setCompanyNews(response.articles)
+        setCompanyNewsStatus('ready')
+      })
+      .catch(() => { if (!controller.signal.aborted) setCompanyNewsStatus('unavailable') })
+    return () => controller.abort()
+  }, [activeTab, instrument?.quoteType, symbol])
+
   const price = chart?.price ?? instrument?.regularMarketPrice ?? null
   const previousClose = chart?.previousClose ?? null
   const change = price !== null && previousClose !== null ? price - previousClose : instrument?.regularMarketChange ?? null
@@ -195,8 +235,31 @@ export function InstrumentProfilePage({
     return filing.form === filingFilter
   }), [filingFilter, secData])
 
-  function scrollToSection(id: string) {
-    document.getElementById(`instrument-profile-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  function saveChartSnapshot() {
+    const source = document.querySelector<SVGSVGElement>('#instrument-profile-chart .instrument-profile-chart-svg')
+    if (!source) return
+    const svg = source.cloneNode(true) as SVGSVGElement
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${symbol}-${range.toLowerCase()}-chart.svg`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  async function copyChartEmbed() {
+    const embedUrl = new URL(window.location.href)
+    embedUrl.hash = `/instrument/${encodeURIComponent(symbol)}`
+    const embed = `<iframe src="${embedUrl.toString()}" title="${symbol} market chart" width="100%" height="560" loading="lazy"></iframe>`
+    try {
+      await navigator.clipboard.writeText(embed)
+      setEmbedCopied(true)
+      window.setTimeout(() => setEmbedCopied(false), 1800)
+    } catch {
+      setEmbedCopied(false)
+    }
   }
 
   return (
@@ -211,7 +274,7 @@ export function InstrumentProfilePage({
         </div>
 
         <section className="instrument-profile-heading" aria-labelledby="instrument-profile-title">
-          <div className="instrument-profile-logo" aria-hidden="true">{symbol.slice(0, 1)}</div>
+          <MarketInstrumentLogo key={`${symbol}-${quoteType}`} symbol={symbol} name={name} quoteType={quoteType} size="profile" />
           <div className="instrument-profile-heading-copy">
             <h1 id="instrument-profile-title">{name}</h1>
             <div className="instrument-profile-badges">
@@ -226,34 +289,27 @@ export function InstrumentProfilePage({
             </div>
             <span className="instrument-profile-time"><Clock3 size={13} aria-hidden="true" /> {timeText(chart?.marketTime ?? instrument?.regularMarketTime ?? null)}</span>
           </div>
-          <div className="instrument-profile-actions">
-            <button type="button" className="instrument-profile-secondary" onClick={() => onNavigate('#/markets')}>
-              <ArrowLeft size={16} aria-hidden="true" /> Markets
-            </button>
-            <button type="button" className="instrument-profile-primary" onClick={() => onOpenChart(symbol)}>
-              <BarChart3 size={16} aria-hidden="true" /> Open chart
-            </button>
-          </div>
         </section>
 
         <nav className="instrument-profile-nav" aria-label="Instrument profile sections">
-          {[
-            ['overview', 'Overview'], ['chart', 'Chart'], ['stats', 'Key stats'],
-            ['financials', 'Financials'], ['filings', 'Filings & insider trades'], ['details', 'Instrument details'],
-          ].map(([id, label]) => (
-            <button key={id} type="button" onClick={() => scrollToSection(id)}>{label}</button>
+          {PROFILE_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={activeTab === tab.id ? 'is-active' : ''}
+              aria-current={activeTab === tab.id ? 'page' : undefined}
+              onClick={() => onSelectTab(tab.id)}
+            >{tab.label}</button>
           ))}
         </nav>
 
-        <section className="instrument-profile-section" id="instrument-profile-overview">
+        {(activeTab === 'overview' || activeTab === 'chart') && (
+        <section className="instrument-profile-section">
           <div className="instrument-profile-section-heading">
             <div>
               <span className="instrument-profile-eyebrow">{symbol} · {quoteType}</span>
-              <h2>Market overview</h2>
+              <h2>{activeTab === 'chart' ? 'Chart' : 'Market overview'}</h2>
             </div>
-            <button type="button" className="instrument-profile-primary" onClick={() => onOpenChart(symbol)}>
-              Full chart <ArrowUpRight size={15} aria-hidden="true" />
-            </button>
           </div>
           <div className="instrument-profile-chart-card" id="instrument-profile-chart">
             <div className="instrument-profile-chart-toolbar">
@@ -273,13 +329,39 @@ export function InstrumentProfilePage({
                 {status === 'loading' ? <LoaderCircle size={13} className="is-spinning" aria-hidden="true" /> : <span className="instrument-profile-live-dot" />}
                 {status === 'live' ? 'Live market data' : status === 'loading' ? 'Updating' : 'Unavailable'}
               </span>
+              <div className="instrument-profile-chart-actions" aria-label="Chart actions">
+                <button
+                  type="button"
+                  className="instrument-profile-chart-tool"
+                  aria-label="Save chart snapshot as SVG"
+                  title="Save chart snapshot"
+                  onClick={saveChartSnapshot}
+                  disabled={!chart?.candles.length}
+                >
+                  <Camera size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="instrument-profile-chart-tool"
+                  aria-label={embedCopied ? 'Chart embed code copied' : 'Copy chart embed code'}
+                  title={embedCopied ? 'Embed code copied' : 'Copy chart embed code'}
+                  onClick={copyChartEmbed}
+                >
+                  <Code2 size={17} aria-hidden="true" />
+                </button>
+                <button type="button" className="instrument-profile-chart-tool is-full" onClick={() => onOpenChart(symbol)}>
+                  <Expand size={15} aria-hidden="true" /> Full chart
+                </button>
+              </div>
             </div>
             <ProfileChart chart={chart} symbol={symbol} range={range} />
             {status === 'unavailable' && <p className="instrument-profile-error" role="status">{profileError}</p>}
           </div>
         </section>
+        )}
 
-        <section className="instrument-profile-section" id="instrument-profile-stats">
+        {(activeTab === 'overview' || activeTab === 'stats') && (
+        <section className="instrument-profile-section">
           <div className="instrument-profile-section-heading">
             <div>
               <span className="instrument-profile-eyebrow">Yahoo Finance data</span>
@@ -303,8 +385,42 @@ export function InstrumentProfilePage({
             ))}
           </div>
         </section>
+        )}
 
-        <section className="instrument-profile-section" id="instrument-profile-financials">
+        {activeTab === 'overview' && instrument?.quoteType?.toUpperCase() === 'EQUITY' && (
+        <section className="instrument-profile-section">
+          <div className="instrument-profile-section-heading">
+            <div>
+              <span className="instrument-profile-eyebrow">Finnhub · company news</span>
+              <h2>Latest headlines</h2>
+            </div>
+            <span className="instrument-profile-section-note">Recent stories about {symbol}</span>
+          </div>
+          {companyNewsStatus === 'loading' || companyNewsStatus === 'idle' ? (
+            <div className="instrument-profile-data-state" role="status"><LoaderCircle size={16} className="is-spinning" /> Loading company news…</div>
+          ) : companyNewsStatus === 'unavailable' ? (
+            <div className="instrument-profile-data-state is-error" role="status">Company news is unavailable right now.</div>
+          ) : companyNews.length === 0 ? (
+            <div className="instrument-profile-data-state">No recent company headlines were returned.</div>
+          ) : (
+            <div className="instrument-profile-news-list">
+              {companyNews.slice(0, 8).map((article, index) => (
+                <article className="instrument-profile-news-row" key={article.id ?? `${article.datetime}-${index}`}>
+                  <div className="instrument-profile-news-copy">
+                    <strong>{article.headline}</strong>
+                    <span>{article.source || 'Finnhub'} · {article.datetime ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(article.datetime * 1000)) : 'Latest'}</span>
+                    {article.summary && <p>{article.summary}</p>}
+                  </div>
+                  {article.url && <a href={article.url} target="_blank" rel="noreferrer" aria-label={`Read: ${article.headline}`}><ArrowUpRight size={16} aria-hidden="true" /></a>}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        )}
+
+        {activeTab === 'financials' && (
+        <section className="instrument-profile-section">
           <div className="instrument-profile-section-heading">
             <div>
               <span className="instrument-profile-eyebrow">SEC companyfacts · {secData?.cik ? `CIK ${secData.cik}` : 'US filer data'}</span>
@@ -338,8 +454,10 @@ export function InstrumentProfilePage({
             </div>
           )}
         </section>
+        )}
 
-        <section className="instrument-profile-section" id="instrument-profile-filings">
+        {activeTab === 'filings' && (
+        <section className="instrument-profile-section">
           <div className="instrument-profile-section-heading">
             <div>
               <span className="instrument-profile-eyebrow">SEC submissions</span>
@@ -376,8 +494,10 @@ export function InstrumentProfilePage({
           )}
           {secStatus === 'ready' && <p className="instrument-profile-source"><Info size={14} aria-hidden="true" /> Form 4 and 8-K entries link to the filed SEC documents. Insider transaction line items are not parsed from the filing documents.</p>}
         </section>
+        )}
 
-        <section className="instrument-profile-section" id="instrument-profile-details">
+        {activeTab === 'details' && (
+        <section className="instrument-profile-section">
           <div className="instrument-profile-section-heading">
             <div>
               <span className="instrument-profile-eyebrow">Quote details</span>
@@ -397,10 +517,7 @@ export function InstrumentProfilePage({
           </div>
           <p className="instrument-profile-source"><Info size={14} aria-hidden="true" /> Quote and chart values are supplied by Yahoo Finance. Financial statements and filing history come from SEC EDGAR when available.</p>
         </section>
-
-        <button type="button" className="instrument-profile-mobile-chart" onClick={() => onOpenChart(symbol)}>
-          <BarChart3 size={17} aria-hidden="true" /> Open {symbol} chart
-        </button>
+        )}
       </div>
     </main>
   )

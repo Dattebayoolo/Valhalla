@@ -1,7 +1,8 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Search, SlidersHorizontal } from 'lucide-react'
 import { ProductPageHeader } from '../components/ProductPageHeader'
 import { FX_CROSS_ROWS, type FxTimeframe } from '../data/marketData'
+import { fetchMarketChart } from '../services/marketApi'
 import './morePages.css'
 
 type CurrencyCode = 'EUR' | 'USD' | 'AUD' | 'GBP' | 'NZD' | 'CAD' | 'CHF' | 'JPY' | 'CNY'
@@ -28,47 +29,55 @@ const GROUPS: Record<CurrencyGroup, CurrencyCode[]> = {
 }
 
 const PERIODS: FxTimeframe[] = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y']
-const USD_PER_UNIT: Record<CurrencyCode, number> = {
-  EUR: 1.0492,
-  USD: 1,
-  AUD: 0.6248,
-  GBP: 1.2548,
-  NZD: 0.5642,
-  CAD: 1 / 1.4382,
-  CHF: 1 / 0.8964,
-  JPY: 1 / 156.92,
-  CNY: 1 / 7.20,
-}
-const CNY_STRENGTH: Record<FxTimeframe, number> = { '1D': -0.03, '1W': 0.12, '1M': -0.44, '3M': -1.1, '6M': -0.82, YTD: -1.24, '1Y': -1.7 }
-
-function crossRate(base: CurrencyCode, quote: CurrencyCode) {
-  return USD_PER_UNIT[base] / USD_PER_UNIT[quote]
+type FxHistory = { timestamps: number[]; values: number[] }
+type FxHistoryMap = Partial<Record<CurrencyCode, FxHistory>>
+const CURRENCY_SYMBOLS: Partial<Record<CurrencyCode, string>> = {
+  EUR: 'EURUSD', AUD: 'AUDUSD', GBP: 'GBPUSD', NZD: 'NZDUSD',
+  CAD: 'USDCAD', CHF: 'USDCHF', JPY: 'USDJPY', CNY: 'USDCNY',
 }
 
-function currencyStrength(code: CurrencyCode, period: FxTimeframe) {
-  if (code === 'USD') return 0
-  if (code === 'CNY') return CNY_STRENGTH[period]
-  const direct = FX_CROSS_ROWS.find((row) => {
-    const [base, quote] = row.pair.split(' / ')
-    return (base === code && quote === 'USD') || (base === 'USD' && quote === code)
-  })
-  if (!direct) return 0
-  const [base, quote] = direct.pair.split(' / ')
-  return base === code && quote === 'USD' ? direct.changes[period] : -direct.changes[period]
+function usdPerUnit(code: CurrencyCode, histories: FxHistoryMap, offset = 0) {
+  if (code === 'USD') return 1
+  const history = histories[code]
+  const index = history ? history.values.length - 1 - offset : -1
+  const value = history && index >= 0 ? history.values[index] : null
+  return value != null && Number.isFinite(value) && value > 0 ? value : null
 }
 
-function pairChange(base: CurrencyCode, quote: CurrencyCode, period: FxTimeframe) {
-  return currencyStrength(base, period) - currencyStrength(quote, period)
+function crossRate(base: CurrencyCode, quote: CurrencyCode, histories: FxHistoryMap, offset = 0) {
+  const baseUsd = usdPerUnit(base, histories, offset)
+  const quoteUsd = usdPerUnit(quote, histories, offset)
+  return baseUsd == null || quoteUsd == null || quoteUsd === 0 ? null : baseUsd / quoteUsd
 }
 
-function formatRate(value: number) {
+function historyOffset(period: FxTimeframe, history: FxHistory | undefined) {
+  if (period === 'YTD' && history) {
+    const yearStart = Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000
+    const index = history.timestamps.findIndex((time) => time >= yearStart)
+    return index < 0 ? history.values.length - 1 : Math.max(0, history.values.length - 1 - index)
+  }
+  if (period === 'YTD') return 126
+  return ({ '1D': 1, '1W': 5, '1M': 21, '3M': 63, '6M': 126, '1Y': 252 } as Record<Exclude<FxTimeframe, 'YTD'>, number>)[period]
+}
+
+function pairChange(base: CurrencyCode, quote: CurrencyCode, period: FxTimeframe, histories: FxHistoryMap) {
+  const current = crossRate(base, quote, histories)
+  const referenceHistory = histories[base] ?? histories[quote]
+  const offset = historyOffset(period, referenceHistory)
+  const previous = crossRate(base, quote, histories, offset)
+  return current == null || previous == null || previous === 0 ? null : ((current / previous) - 1) * 100
+}
+
+function formatRate(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return '—'
   if (value >= 100) return value.toFixed(3)
   if (value >= 10) return value.toFixed(3)
   if (value >= 1) return value.toFixed(4)
   return value.toFixed(5)
 }
 
-function heatColor(value: number) {
+function heatColor(value: number | null) {
+  if (value == null) return 'transparent'
   const alpha = Math.min(0.27, 0.07 + Math.abs(value) * 0.045)
   return value >= 0 ? `rgba(18, 196, 158, ${alpha})` : `rgba(255, 85, 101, ${alpha})`
 }
@@ -80,18 +89,45 @@ export function ForexCrossRatesPage() {
   const [base, setBase] = useState<CurrencyCode>('EUR')
   const [quote, setQuote] = useState<CurrencyCode>('USD')
   const [query, setQuery] = useState('')
+  const [histories, setHistories] = useState<FxHistoryMap>({})
+  const [loading, setLoading] = useState(true)
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    Promise.allSettled(Object.entries(CURRENCY_SYMBOLS).map(async ([rawCode, symbol]) => {
+      const code = rawCode as CurrencyCode
+      const chart = await fetchMarketChart(symbol, '1y', '1d', controller.signal)
+      const inverted = ['CAD', 'CHF', 'JPY', 'CNY'].includes(code)
+      const candles = chart.candles.filter((candle) => candle.close != null)
+      const values = candles.map((candle) => inverted ? 1 / (candle.close as number) : candle.close as number)
+      if (chart.price != null && values.length) values[values.length - 1] = inverted ? 1 / chart.price : chart.price
+      return [code, { timestamps: candles.map((candle) => candle.time), values }] as const
+    })).then((results) => {
+      if (controller.signal.aborted) return
+      const next: FxHistoryMap = {}
+      for (const result of results) if (result.status === 'fulfilled') next[result.value[0]] = result.value[1]
+      setHistories(next)
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [refresh])
+
   const activeCurrencies = GROUPS[group].filter((code) => {
     if (!query.trim()) return true
     const item = CURRENCIES.find((currency) => currency.code === code)
     return `${item?.code} ${item?.name}`.toLowerCase().includes(query.toLowerCase())
   })
-  const activeRate = crossRate(base, quote)
-  const activeChange = pairChange(base, quote, period)
+  const activeRate = crossRate(base, quote, histories)
+  const activeChange = pairChange(base, quote, period, histories)
   const positiveCount = useMemo(() => {
     let count = 0
-    for (const first of GROUPS[group]) for (const second of GROUPS[group]) if (first !== second && pairChange(first, second, period) > 0) count += 1
+    for (const first of GROUPS[group]) for (const second of GROUPS[group]) {
+      const change = first === second ? null : pairChange(first, second, period, histories)
+      if (change != null && change > 0) count += 1
+    }
     return count
-  }, [group, period])
+  }, [group, period, histories])
 
   function selectPair(nextBase: CurrencyCode, nextQuote: CurrencyCode) {
     if (nextBase === nextQuote) return
@@ -135,7 +171,7 @@ export function ForexCrossRatesPage() {
             <div className="fxr-periods" role="tablist" aria-label="Performance period">
               {PERIODS.map((item) => <button type="button" role="tab" aria-selected={period === item} className={period === item ? 'is-active' : ''} key={item} onClick={() => setPeriod(item)}>{item}</button>)}
             </div>
-            <div className="fxr-toolbar-meta"><span><i /> Market session snapshot</span><button type="button" onClick={() => { setQuery(''); setGroup('Overview'); setPeriod('1D'); setView('cross-rates') }}><SlidersHorizontal size={13} /> Reset</button></div>
+            <div className="fxr-toolbar-meta"><span><i /> {loading ? 'Loading Yahoo Finance…' : `${Object.keys(histories).length} live currency histories`}</span><button type="button" onClick={() => { setRefresh((value) => value + 1); setQuery(''); setGroup('Overview'); setPeriod('1D'); setView('cross-rates') }}><SlidersHorizontal size={13} /> Refresh</button></div>
           </div>
 
           <div className={`fxr-matrix-scroll ${view === 'heatmap' ? 'is-heatmap' : ''}`}>
@@ -147,13 +183,14 @@ export function ForexCrossRatesPage() {
                     <th scope="row"><span className="fxr-row-name"><span className="fxr-code-badge" style={{ '--currency-color': CURRENCIES.find((currency) => currency.code === rowCode)?.color } as CSSProperties}>{rowCode}</span><span>{CURRENCIES.find((currency) => currency.code === rowCode)?.name}</span></span></th>
                     {activeCurrencies.map((columnCode) => {
                       if (rowCode === columnCode) return <td key={columnCode} className="fxr-diagonal"><span>—</span></td>
-                      const move = pairChange(rowCode, columnCode, period)
+                      const move = pairChange(rowCode, columnCode, period, histories)
+                      const rate = crossRate(rowCode, columnCode, histories)
                       const active = base === rowCode && quote === columnCode
                       return (
                         <td key={columnCode}>
-                          <button type="button" className={`fxr-cell ${active ? 'is-selected' : ''} ${move >= 0 ? 'is-up' : 'is-down'}`} style={view === 'heatmap' ? { backgroundColor: heatColor(move) } : undefined} onClick={() => selectPair(rowCode, columnCode)} aria-label={`${rowCode} to ${columnCode}, ${formatRate(crossRate(rowCode, columnCode))}, ${move >= 0 ? 'up' : 'down'} ${Math.abs(move).toFixed(2)} percent`}>
-                            {view === 'cross-rates' && <strong>{formatRate(crossRate(rowCode, columnCode))}</strong>}
-                            <span>{move >= 0 ? '+' : '−'}{Math.abs(move).toFixed(2)}%</span>
+                          <button type="button" className={`fxr-cell ${active ? 'is-selected' : ''} ${move == null ? '' : move >= 0 ? 'is-up' : 'is-down'}`} style={view === 'heatmap' ? { backgroundColor: heatColor(move) } : undefined} onClick={() => selectPair(rowCode, columnCode)} aria-label={`${rowCode} to ${columnCode}, ${formatRate(rate)}, ${move == null ? 'change unavailable' : `${move >= 0 ? 'up' : 'down'} ${Math.abs(move).toFixed(2)} percent`}`}>
+                            {view === 'cross-rates' && <strong>{formatRate(rate)}</strong>}
+                            <span>{move == null ? '—' : `${move >= 0 ? '+' : '−'}${Math.abs(move).toFixed(2)}%`}</span>
                           </button>
                         </td>
                       )
@@ -171,7 +208,7 @@ export function ForexCrossRatesPage() {
           <article className="fxr-selected-card">
             <span className="fxr-kicker">SELECTED PAIR</span>
             <div className="fxr-selected-title"><div><span className="fxr-code-badge" style={{ '--currency-color': CURRENCIES.find((currency) => currency.code === base)?.color } as CSSProperties}>{base}</span><b>{base} / {quote}</b><span className="fxr-pair-period">{period}</span></div><strong>{formatRate(activeRate)}</strong></div>
-            <div className={`fxr-selected-move ${activeChange >= 0 ? 'is-up' : 'is-down'}`}>{activeChange >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}{activeChange >= 0 ? '+' : '−'}{Math.abs(activeChange).toFixed(2)}% <span>over {period}</span></div>
+            <div className={`fxr-selected-move ${activeChange == null ? '' : activeChange >= 0 ? 'is-up' : 'is-down'}`}>{activeChange == null ? null : activeChange >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}{activeChange == null ? '—' : `${activeChange >= 0 ? '+' : '−'}${Math.abs(activeChange).toFixed(2)}%`} <span>over {period}</span></div>
             <div className="fxr-selected-foot"><span>{CURRENCIES.find((currency) => currency.code === base)?.name}</span><span>quoted in</span><b>{CURRENCIES.find((currency) => currency.code === quote)?.name}</b></div>
           </article>
           <article className="fxr-majors-card">
@@ -179,13 +216,14 @@ export function ForexCrossRatesPage() {
             <div className="fxr-major-list">
               {FX_CROSS_ROWS.slice(0, 6).map((row) => {
                 const [rowBase, rowQuote] = row.pair.split(' / ') as [CurrencyCode, CurrencyCode]
-                const move = row.changes[period]
-                return <button type="button" key={row.pair} className={`fxr-major-row ${base === rowBase && quote === rowQuote ? 'is-selected' : ''}`} onClick={() => selectPair(rowBase, rowQuote)}><span className="fxr-major-code">{row.pair}</span><strong>{row.price}</strong><span className={move >= 0 ? 'is-up' : 'is-down'}>{move >= 0 ? '+' : '−'}{Math.abs(move).toFixed(2)}%</span><ChevronRight size={14} /></button>
+                const move = pairChange(rowBase, rowQuote, period, histories)
+                const rate = crossRate(rowBase, rowQuote, histories)
+                return <button type="button" key={row.pair} className={`fxr-major-row ${base === rowBase && quote === rowQuote ? 'is-selected' : ''}`} onClick={() => selectPair(rowBase, rowQuote)}><span className="fxr-major-code">{row.pair}</span><strong>{formatRate(rate)}</strong><span className={move == null ? '' : move >= 0 ? 'is-up' : 'is-down'}>{move == null ? '—' : `${move >= 0 ? '+' : '−'}${Math.abs(move).toFixed(2)}%`}</span><ChevronRight size={14} /></button>
               })}
             </div>
           </article>
         </section>
-        <aside className="fxr-data-note"><span>DATA NOTE</span> Currency quotes and performance values are illustrative frontend sample data, not live exchange rates.</aside>
+        <aside className="fxr-data-note"><span>DATA SOURCE</span> Yahoo Finance daily historical currency quotes. Cross rates and period changes are calculated from those published observations.</aside>
       </div>
     </main>
   )

@@ -54,7 +54,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { SCREENER_STOCKS } from '../data/terminalData'
-import { StockLogo } from '../components/StockLogo'
+import { MarketInstrumentLogo } from '../components/MarketInstrumentLogo'
 import {
   fetchMarketChart,
   fetchMarketQuotes,
@@ -210,16 +210,6 @@ const SCREENER_INSTRUMENTS: Instrument[] = [
   ...INSTRUMENTS.filter((i) => i.group !== 'Indices' && i.group !== 'Stocks'),
 ]
 
-function WorkspaceBadge({ instrument }: { instrument: Instrument }) {
-  const stock = SCREENER_STOCKS.find((s) => s.symbol === instrument.symbol)
-  if (stock) return <StockLogo stock={stock} />
-  if (instrument.symbol === 'PLTR') return (
-    <span className="chp-v2-w-badge chp-v2-palantir" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="9" r="6"/><path d="m6 17 6 4 6-4"/></svg>
-    </span>
-  )
-  return <span className="chp-v2-w-badge" style={{ background: instrument.bg }}>{instrument.badge.slice(0, 1)}</span>
-}
 const RANGES: RangeId[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All']
 const RANGE_COUNTS: Record<RangeId, number> = { '1D': 36, '5D': 48, '1M': 62, '3M': 80, '6M': 102, YTD: 114, '1Y': 124, '5Y': 134, All: 140 }
 const INTERVALS: { id: IntervalId; label: string }[] = [
@@ -938,7 +928,7 @@ export function ChartPage({
             onClick={openSymbolSearch}
             title="Search symbol"
           >
-            {!terminalMode && <span className="chp-v2-sym-badge" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
+            <MarketInstrumentLogo key={`symbol-${activeInst.symbol}`} symbol={activeInst.symbol} name={activeInst.name} quoteType={activeInst.group} size="chart" />
             <span>{activeInst.symbol}</span>
             {terminalMode ? <CandlestickChart size={18} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
           </button>
@@ -1208,7 +1198,7 @@ export function ChartPage({
             {/* Floating Legend inside Chart (TV layout) */}
             <div className="chp-v2-legend">
               <div className="chp-v2-legend-row">
-                {terminalMode ? <WorkspaceBadge instrument={activeInst} /> : <span className="chp-v2-sym-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
+                <MarketInstrumentLogo key={`legend-${activeInst.symbol}`} symbol={activeInst.symbol} name={activeInst.name} quoteType={activeInst.group} size="legend" />
                 <button type="button" className="chp-v2-legend-title" onClick={openSymbolSearch}>
                   {activeInst.name}
                 </button>
@@ -1729,7 +1719,7 @@ export function ChartPage({
                               className={`chp-v2-watch-row ${row.symbol === symbol ? 'is-active' : ''}`}
                               onClick={() => selectSymbol(row.symbol)}
                             >
-                              {terminalMode ? <WorkspaceBadge instrument={row} /> : <span className="chp-v2-w-badge" style={{ background: row.bg }}>{row.badge.slice(0, 1)}</span>}
+                              <MarketInstrumentLogo key={row.symbol} symbol={row.symbol} name={row.name} quoteType={row.group} size={terminalMode ? 'watch' : 'watch-compact'} />
                               <span className="chp-v2-w-sym">
                                 {row.symbol}
                                 <sup className={quote ? 'is-live' : watchQuoteStatus === 'loading' ? 'is-loading' : 'is-unavailable'}>
@@ -1754,7 +1744,7 @@ export function ChartPage({
 
               <div className="chp-v2-detail">
                 <div className="chp-v2-d-head">
-                  {terminalMode ? <WorkspaceBadge instrument={activeInst} /> : <span className="chp-v2-d-logo" style={{ background: activeInst.bg }}>{activeInst.badge.slice(0, 1)}</span>}
+                  <MarketInstrumentLogo key={`detail-${activeInst.symbol}`} symbol={activeInst.symbol} name={activeInst.name} quoteType={activeInst.group} size="detail" />
                   <div className="chp-v2-d-id">
                     <strong>{activeInst.symbol}</strong>
                     <span>{activeInst.name}</span>
@@ -2030,7 +2020,7 @@ export function ChartPage({
                     className={`chp-v2-symbol-result ${item.symbol === symbol ? 'is-selected' : ''}`}
                     onClick={() => selectSearchResult(item)}
                   >
-                    <span className="chp-v2-symbol-result-icon">{item.symbol.slice(0, 1)}</span>
+                    <MarketInstrumentLogo symbol={item.symbol} name={itemName} quoteType={itemCategory} size="search" className="chp-v2-symbol-result-icon" />
                     <span className="chp-v2-symbol-result-copy">
                       <strong>{item.symbol}</strong>
                       <span>{itemName}<small>{itemCategory.toUpperCase()}</small></span>

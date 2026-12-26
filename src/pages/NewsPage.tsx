@@ -1,17 +1,9 @@
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { ProductPageHeader } from '../components/ProductPageHeader'
+import { fetchFinnhubNews, type FinnhubArticle, type FinnhubCategory } from '../services/finnhubApi'
 import './morePages.css'
 import {
-  NEWS_CORPORATE,
-  NEWS_CORP_FILTERS,
-  NEWS_CRYPTO,
-  NEWS_ECONOMY,
-  NEWS_MARKET_FILTERS,
-  NEWS_MARKETS,
-  NEWS_PROVIDERS,
-  NEWS_PROVIDER_STORIES,
-  NEWS_TOP,
   type NewsStory,
 } from '../data/extraPagesData'
 
@@ -24,11 +16,44 @@ const NEWS_TABS = [
   { id: 'nws-providers', label: 'Top providers' },
 ]
 
-function noop(e: ReactMouseEvent<HTMLAnchorElement>) {
-  e.preventDefault()
+type LiveNewsStory = NewsStory & { url?: string; summary?: string }
+
+const LIVE_NEWS_CATEGORIES: FinnhubCategory[] = ['general', 'forex', 'crypto', 'merger']
+const LIVE_MARKET_FILTERS = [
+  { id: 'all', label: 'All markets' },
+  { id: 'general', label: 'General' },
+  { id: 'forex', label: 'Forex' },
+  { id: 'crypto', label: 'Crypto' },
+]
+const LIVE_CORP_FILTERS = [{ id: 'all', label: 'All' }, { id: 'merger', label: 'Mergers & acquisitions' }]
+
+function timeAgo(timestamp: number) {
+  if (!timestamp) return 'Latest'
+  const elapsed = Math.max(0, Date.now() - timestamp * 1000)
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 60) return `${Math.max(1, minutes)} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} hr ago`
+  const days = Math.floor(hours / 24)
+  return `${days} day${days === 1 ? '' : 's'} ago`
 }
 
-function StoryCard({ story }: { story: NewsStory }) {
+function toStory(article: FinnhubArticle, category: FinnhubCategory, index: number): LiveNewsStory {
+  const source = article.source || 'Finnhub'
+  return {
+    id: `${category}-${article.id ?? `${article.datetime}-${index}`}`,
+    time: timeAgo(article.datetime),
+    source,
+    sourceColor: category === 'crypto' ? '#7761d8' : category === 'forex' ? '#3d83d6' : category === 'merger' ? '#b16adc' : '#12a88b',
+    glyph: source.slice(0, 2).toUpperCase(),
+    headline: article.headline,
+    tag: category,
+    url: article.url ?? undefined,
+    summary: article.summary ?? undefined,
+  }
+}
+
+function StoryCard({ story }: { story: LiveNewsStory }) {
   return (
     <article className="nws-item">
       <div className="nws-meta">
@@ -36,13 +61,14 @@ function StoryCard({ story }: { story: NewsStory }) {
         <span>{story.time} · {story.source}</span>
       </div>
       <h3 className="nws-headline">
-        <a href="#/news" onClick={noop}>{story.headline}</a>
+        <a href={story.url || '#/news'} target={story.url ? '_blank' : undefined} rel={story.url ? 'noreferrer' : undefined}>{story.headline}</a>
       </h3>
+      {story.summary && <p className="nws-summary">{story.summary}</p>}
     </article>
   )
 }
 
-function StoryGrid({ items }: { items: NewsStory[] }) {
+function StoryGrid({ items }: { items: LiveNewsStory[] }) {
   return (
     <div className="nws-grid">
       {items.map((story) => <StoryCard key={story.id} story={story} />)}
@@ -83,6 +109,29 @@ export function NewsPage() {
   const [activeTab, setActiveTab] = useState('nws-top')
   const [marketTag, setMarketTag] = useState('all')
   const [corpTag, setCorpTag] = useState('all')
+  const [newsByCategory, setNewsByCategory] = useState<Record<FinnhubCategory, LiveNewsStory[]>>({ general: [], forex: [], crypto: [], merger: [] })
+  const [newsLoading, setNewsLoading] = useState(true)
+  const [newsError, setNewsError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setNewsLoading(true)
+    Promise.allSettled(LIVE_NEWS_CATEGORIES.map(async (category) => {
+      const response = await fetchFinnhubNews(category, controller.signal)
+      return [category, response.articles.map((article, index) => toStory(article, category, index))] as const
+    })).then((results) => {
+      if (controller.signal.aborted) return
+      const next: Record<FinnhubCategory, LiveNewsStory[]> = { general: [], forex: [], crypto: [], merger: [] }
+      let failed = 0
+      for (const result of results) {
+        if (result.status === 'fulfilled') next[result.value[0]] = result.value[1]
+        else failed += 1
+      }
+      setNewsByCategory(next)
+      setNewsError(failed === LIVE_NEWS_CATEGORIES.length ? 'Finnhub news is unavailable. Check the backend key and try again.' : '')
+    }).finally(() => { if (!controller.signal.aborted) setNewsLoading(false) })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     function onScroll() {
@@ -99,14 +148,20 @@ export function NewsPage() {
   }, [])
 
   const marketStories = useMemo(
-    () => (marketTag === 'all' ? NEWS_MARKETS : NEWS_MARKETS.filter((s) => s.tag === marketTag)),
-    [marketTag]
+    () => {
+      const all = [...newsByCategory.general, ...newsByCategory.forex, ...newsByCategory.crypto]
+      return marketTag === 'all' ? all : all.filter((story) => story.tag === marketTag)
+    },
+    [marketTag, newsByCategory]
   )
 
   const corpStories = useMemo(
-    () => (corpTag === 'all' ? NEWS_CORPORATE : NEWS_CORPORATE.filter((s) => s.tag === corpTag)),
-    [corpTag]
+    () => (corpTag === 'all' ? newsByCategory.merger : newsByCategory.merger),
+    [corpTag, newsByCategory]
   )
+
+  const allNews = LIVE_NEWS_CATEGORIES.flatMap((category) => newsByCategory[category])
+  const providers = [...new Set(allNews.map((story) => story.source).filter(Boolean))].sort()
 
   function goToSection(id: string) {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -134,56 +189,58 @@ export function NewsPage() {
       </nav>
 
       <div className="tv-container nws-body">
+        <p className="nws-data-status" role="status">{newsLoading ? 'Loading current headlines from Finnhub…' : newsError || `Finnhub news · ${allNews.length} articles loaded`}</p>
         <section id="nws-top" className="nws-section">
           <h2 className="nws-h2">Top stories <ChevronRight size={20} aria-hidden="true" /></h2>
-          <StoryGrid items={NEWS_TOP} />
-          <a href="#/news" className="tv-blue-link nws-more" onClick={noop}>
+          {newsByCategory.general.length ? <StoryGrid items={newsByCategory.general.slice(0, 12)} /> : <p className="nws-empty">{newsLoading ? 'Loading headlines…' : 'No Finnhub headlines are available.'}</p>}
+          <a href="#/news" className="tv-blue-link nws-more">
             Keep reading <ChevronRight size={15} aria-hidden="true" />
           </a>
         </section>
 
         <section id="nws-markets" className="nws-section">
           <h2 className="nws-h2">Markets <ChevronRight size={20} aria-hidden="true" /></h2>
-          <FilterPills options={NEWS_MARKET_FILTERS} value={marketTag} onChange={setMarketTag} label="Markets news filters" />
+          <FilterPills options={LIVE_MARKET_FILTERS} value={marketTag} onChange={setMarketTag} label="Markets news filters" />
           {marketStories.length > 0 ? (
             <StoryGrid items={marketStories} />
           ) : (
-            <p className="nws-empty">No stories for this filter right now.</p>
+            <p className="nws-empty">{newsLoading ? 'Loading market headlines…' : 'No Finnhub stories for this filter right now.'}</p>
           )}
         </section>
 
         <section id="nws-corporate" className="nws-section">
           <h2 className="nws-h2">Corporate activity <ChevronRight size={20} aria-hidden="true" /></h2>
-          <FilterPills options={NEWS_CORP_FILTERS} value={corpTag} onChange={setCorpTag} label="Corporate activity filters" />
+          <FilterPills options={LIVE_CORP_FILTERS} value={corpTag} onChange={setCorpTag} label="Corporate activity filters" />
           {corpStories.length > 0 ? (
             <StoryGrid items={corpStories} />
           ) : (
-            <p className="nws-empty">No stories for this filter right now.</p>
+            <p className="nws-empty">{newsLoading ? 'Loading corporate headlines…' : 'No merger headlines are available right now.'}</p>
           )}
         </section>
 
         <section id="nws-crypto" className="nws-section">
           <h2 className="nws-h2">Crypto <ChevronRight size={20} aria-hidden="true" /></h2>
-          <StoryGrid items={NEWS_CRYPTO} />
+          {newsByCategory.crypto.length ? <StoryGrid items={newsByCategory.crypto} /> : <p className="nws-empty">{newsLoading ? 'Loading crypto headlines…' : 'No Finnhub crypto headlines are available.'}</p>}
         </section>
 
         <section id="nws-economics" className="nws-section">
           <h2 className="nws-h2">Economics <ChevronRight size={20} aria-hidden="true" /></h2>
-          <StoryGrid items={NEWS_ECONOMY} />
+          <p className="nws-data-note">Finnhub general market headlines appear here. Historical macroeconomic observations are in Calendar → Macro data.</p>
+          {newsByCategory.general.length ? <StoryGrid items={newsByCategory.general.slice(0, 12)} /> : <p className="nws-empty">{newsLoading ? 'Loading economic headlines…' : 'No Finnhub headlines are available.'}</p>}
         </section>
 
         <section id="nws-providers" className="nws-section">
           <h2 className="nws-h2">Top providers <ChevronRight size={20} aria-hidden="true" /></h2>
           <div className="nws-providers">
-            {NEWS_PROVIDERS.map((p) => (
-              <a key={p.name} href="#/news" className="nws-provider" onClick={noop}>
-                <span className="nws-provider-logo" style={{ background: p.color }} aria-hidden="true">{p.glyph}</span>
-                <strong>{p.name}</strong>
-              </a>
+            {providers.map((provider) => (
+              <span key={provider} className="nws-provider">
+                <span className="nws-provider-logo" style={{ background: '#168e78' }} aria-hidden="true">{provider.slice(0, 2).toUpperCase()}</span>
+                <strong>{provider}</strong>
+              </span>
             ))}
           </div>
-          <StoryGrid items={NEWS_PROVIDER_STORIES} />
-          <a href="#/news" className="tv-blue-link nws-more" onClick={noop}>
+          {allNews.length ? <StoryGrid items={allNews.slice(0, 12)} /> : <p className="nws-empty">Finnhub has not returned any providers yet.</p>}
+          <a href="#/news" className="tv-blue-link nws-more">
             More <ChevronRight size={15} aria-hidden="true" />
           </a>
         </section>

@@ -1,6 +1,8 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, List, X } from 'lucide-react'
 import { FlagCircle, type FlagCode } from '../components/FlagCircle'
+import { MacroSeriesExplorer } from '../components/MacroSeriesExplorer'
+import { fetchSecCompany, type SecCompanyData } from '../services/marketApi'
 import { EARNINGS_CALENDAR, FEATURED_IPOS } from '../data/marketData'
 import './morePages.css'
 import './calendarTerminal.css'
@@ -16,12 +18,14 @@ import {
 
 const CAL_TABS = [
   { id: 'economic', label: 'Economic' },
+  { id: 'macro', label: 'Macro data' },
   { id: 'earnings', label: 'Earnings' },
   { id: 'dividends', label: 'Dividends' },
   { id: 'ipos', label: 'IPOs' },
 ] as const
 
 type CalTab = (typeof CAL_TABS)[number]['id']
+type SecEarningsRow = { symbol: string; name: string; filed: string; form: string; reportDate: string | null; eps: number | null }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEK_START = Date.UTC(2026, 11, 21)
@@ -67,7 +71,35 @@ export function CalendarPage() {
   const [tz, setTz] = useState('UTC+5')
   const [compact, setCompact] = useState(false)
   const [datePicker, setDatePicker] = useState(false)
+  const [secEarnings, setSecEarnings] = useState<SecEarningsRow[]>([])
+  const [secEarningsLoading, setSecEarningsLoading] = useState(false)
+  const [secEarningsLoaded, setSecEarningsLoaded] = useState(false)
   const tzShift = tz === 'UTC+5' ? 5 : CAL_TIMEZONES.find((z) => z.id === tz)?.shift ?? 0
+
+  useEffect(() => {
+    if (tab !== 'earnings' || secEarningsLoaded) return
+    const controller = new AbortController()
+    setSecEarningsLoading(true)
+    Promise.all(EARNINGS_CALENDAR.slice(0, 12).map(async (item): Promise<SecEarningsRow | null> => {
+      try {
+        const company: SecCompanyData = await fetchSecCompany(item.symbol, controller.signal)
+        const filing = company.filings.find((candidate) => candidate.form === '10-Q' || candidate.form === '10-K')
+        if (!filing) return null
+        const epsFact = company.financials
+          .filter((fact) => fact.metric === 'Diluted EPS' && (!filing.reportDate || fact.periodEnd === filing.reportDate))
+          .sort((left, right) => right.periodEnd.localeCompare(left.periodEnd))[0]
+          ?? company.financials.filter((fact) => fact.metric === 'Diluted EPS').sort((left, right) => right.periodEnd.localeCompare(left.periodEnd))[0]
+        return { symbol: item.symbol, name: company.name || item.name, filed: filing.filed, form: filing.form, reportDate: filing.reportDate, eps: epsFact?.value ?? null }
+      } catch {
+        return null
+      }
+    })).then((rows) => {
+      if (controller.signal.aborted) return
+      setSecEarnings(rows.filter((row): row is SecEarningsRow => row !== null).sort((a, b) => b.filed.localeCompare(a.filed)))
+      setSecEarningsLoaded(true)
+    }).finally(() => { if (!controller.signal.aborted) setSecEarningsLoading(false) })
+    return () => controller.abort()
+  }, [tab, secEarningsLoaded])
 
   const filtered = useMemo(
     () =>
@@ -242,23 +274,29 @@ export function CalendarPage() {
           </>
         )}
 
+        {tab === 'macro' && <MacroSeriesExplorer />}
+
         {tab === 'earnings' && (
           <section className="cal-simple">
-            <h2>Earnings calendar</h2>
+            <h2>Recent SEC earnings reports</h2>
+            <p>Filed 10-Q and 10-K reports with reported diluted EPS from SEC company facts. Upcoming dates and analyst estimates are not provided by the configured free sources.</p>
             <table className="cal-simple-table">
               <thead>
-                <tr><th>Date</th><th>Symbol</th><th>Company</th><th className="num">EPS actual</th><th className="num">EPS estimate</th></tr>
+                <tr><th>Filed</th><th>Symbol</th><th>Company</th><th>Form</th><th>Report period</th><th className="num">Diluted EPS</th></tr>
               </thead>
               <tbody>
-                {EARNINGS_CALENDAR.map((row) => (
-                  <tr key={row.symbol}>
-                    <td>{row.date}</td>
+                {secEarnings.map((row) => (
+                  <tr key={`${row.symbol}-${row.filed}`}>
+                    <td>{row.filed}</td>
                     <td><span className="tv-ticker-pill">{row.symbol}</span></td>
                     <td>{row.name}</td>
-                    <td className="num">{row.epsAct}</td>
-                    <td className="num">{row.epsEst}</td>
+                    <td>{row.form}</td>
+                    <td>{row.reportDate ?? '—'}</td>
+                    <td className="num">{row.eps == null ? '—' : `${row.eps.toFixed(2)} USD`}</td>
                   </tr>
                 ))}
+                {secEarningsLoading && <tr><td colSpan={6}>Loading SEC filings…</td></tr>}
+                {!secEarningsLoading && secEarnings.length === 0 && <tr><td colSpan={6}>No SEC filings could be loaded for this sample of US listed companies.</td></tr>}
               </tbody>
             </table>
           </section>

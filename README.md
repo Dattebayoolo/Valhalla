@@ -1,5 +1,6 @@
 <div align="center">
-  <img src="docs/assets/valhalla-readme-hero.svg" alt="Valhalla — See clearly. Move first." width="100%" />
+  <h1>VALHALLA</h1>
+  <p><strong>See clearly. Move first.</strong><br />A focused workspace for markets, charts, and research.</p>
   <br />
   <br />
   <img alt="React" src="https://img.shields.io/badge/React-UI-61DAFB?style=flat-square&logo=react&logoColor=0B0D12" />

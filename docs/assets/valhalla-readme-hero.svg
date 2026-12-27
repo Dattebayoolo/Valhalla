@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="460" viewBox="0 0 1600 460" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Valhalla market workspace</title>
+  <desc id="desc">A dark Valhalla banner with a decorative chart line and the words See clearly. Move first.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="460" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#07090E"/>
+      <stop offset="0.56" stop-color="#0B1018"/>
+      <stop offset="1" stop-color="#07130F"/>
+    </linearGradient>
+    <linearGradient id="line" x1="710" y1="331" x2="1492" y2="139" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5C8DFF"/>
+      <stop offset="0.53" stop-color="#568FFF"/>
+      <stop offset="1" stop-color="#12C49E"/>
+    </linearGradient>
+    <linearGradient id="area" x1="1100" y1="125" x2="1100" y2="383" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12C49E" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#12C49E" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(397 0 0 255 1244 112)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12C49E" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#12C49E" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="72" height="56" patternUnits="userSpaceOnUse">
+      <path d="M72 0H0V56" stroke="#DCE5F2" stroke-opacity="0.065"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="460" rx="28" fill="url(#bg)"/>
+  <rect width="1600" height="460" rx="28" fill="url(#glow)"/>
+  <rect x="678" y="54" width="868" height="338" rx="18" fill="url(#grid)"/>
+  <path d="M678 392V54H1546V392" stroke="#FFFFFF" stroke-opacity="0.10"/>
+  <path d="M678 337H1546M678 281H1546M678 225H1546M678 169H1546M678 113H1546" stroke="#FFFFFF" stroke-opacity="0.055"/>
+  <path d="M678 332L724 304L756 319L790 267L826 286L857 250L891 275L929 218L965 244L1000 208L1035 231L1074 178L1110 201L1145 164L1180 185L1216 146L1252 172L1288 128L1324 154L1360 118L1394 147L1432 99L1462 121L1495 83V392H678V332Z" fill="url(#area)"/>
+  <path d="M678 332L724 304L756 319L790 267L826 286L857 250L891 275L929 218L965 244L1000 208L1035 231L1074 178L1110 201L1145 164L1180 185L1216 146L1252 172L1288 128L1324 154L1360 118L1394 147L1432 99L1462 121L1495 83" stroke="url(#line)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1495" cy="83" r="7" fill="#12C49E" stroke="#08110F" stroke-width="4"/>
+  <path d="M83 91H109L133 139L119 162L83 91ZM120 91H145L133 114L121 92L120 91ZM157 91H182L144 162H119L157 91Z" fill="#F3F5F8"/>
+  <text x="198" y="128" fill="#F3F5F8" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.6">VALHALLA</text>
+  <text x="84" y="221" fill="#8BAEFF" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="3.4">MARKETS  /  CHARTS  /  RESEARCH</text>
+  <text x="80" y="286" fill="#F3F5F8" font-family="Inter, Arial, sans-serif" font-size="45" font-weight="700" letter-spacing="-2.3">See clearly.</text>
+  <text x="80" y="340" fill="#F3F5F8" font-family="Inter, Arial, sans-serif" font-size="45" font-weight="700" letter-spacing="-2.3">Move first.</text>
+  <text x="84" y="386" fill="#A5ADBC" font-family="Inter, Arial, sans-serif" font-size="16">A market workspace built for focused research.</text>
+  <rect x="80" y="54" width="1466" height="338" rx="18" stroke="#FFFFFF" stroke-opacity="0.08"/>
+</svg>

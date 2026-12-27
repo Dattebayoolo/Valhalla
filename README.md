@@ -1,136 +1,151 @@
 <div align="center">
-
-# Valhalla
-
-### A market workspace for charts, quotes, and company research.
-
-**Prototype Working App** · React · TypeScript · Vite · Rust · Axum
-
-Valhalla brings market discovery, charting, screeners, company research, macroeconomic series, and financial news together in one dark, responsive workspace.
-
+  <img src="docs/assets/valhalla-readme-hero.svg" alt="Valhalla — See clearly. Move first." width="100%" />
+  <br />
+  <br />
+  <img alt="React" src="https://img.shields.io/badge/React-UI-61DAFB?style=flat-square&logo=react&logoColor=0B0D12" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-typed-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-dev%20server-646CFF?style=flat-square&logo=vite&logoColor=white" />
+  <img alt="Rust and Axum" src="https://img.shields.io/badge/Rust%20%2F%20Axum-backend-E47B48?style=flat-square&logo=rust&logoColor=white" />
+  <img alt="Prototype" src="https://img.shields.io/badge/status-prototype-8B9BB4?style=flat-square" />
+  <br />
+  <br />
+  <a href="#get-started">Get started</a> ·
+  <a href="#features">Explore features</a> ·
+  <a href="#data-sources">Data sources</a> ·
+  <a href="#api-reference">API reference</a>
 </div>
 
 ---
 
-## What’s inside
+Valhalla is a dark, responsive market workspace for charting, screening, and company research. A React and TypeScript frontend connects to a Rust and Axum backend, which keeps provider requests and private API credentials out of the browser.
 
-| Workspace | What you can do |
+> **Prototype:** Valhalla is under active development. Some community, catalog, and product views use prototype content. Provider-backed data can be delayed, rate-limited, or unavailable.
+
+## Features
+
+| Workspace | Highlights |
 | --- | --- |
-| **Supercharts** | Explore live quotes and historical price charts, switch symbols from the watchlist, and use chart ranges and tools. |
-| **Screeners** | Browse market tables, apply filters and presets, and open instrument profiles. Unsupported data fields are shown as unavailable. |
-| **Instrument profiles** | View quotes, charts, key stats, SEC financial facts and filings, plus recent company headlines. |
-| **Markets** | Explore stocks, indices, crypto, futures, forex, bonds, and ETFs. |
-| **News** | Browse Finnhub general, forex, crypto, and merger headlines with source links and summaries. News cards use a clean text-first layout. |
-| **Calendar and macro data** | Browse filing-based earnings information and search DBnomics for historical economic series. |
+| **Supercharts** | Interactive chart workspace powered by Vela, with drawing tools, built-in indicators, multi-pane layouts, saved workspaces, and PNG snapshots. |
+| **Screeners** | Stock tables with presets and filters, plus routes into instrument profiles and charts. |
+| **Instrument profiles** | Separate profile views with live quotes, charts, company facts, filings, and available news. |
+| **Markets** | Browse stocks, indices, crypto, futures, forex, bonds, and ETFs. |
+| **News** | Finnhub market and company headlines, shown in a text-first layout. |
+| **Calendar and macro data** | Earnings information and searchable historical macroeconomic series from DBnomics. |
+| **Trading and brokers** | Explore paper-trading information and broker options. Live broker order execution is not connected in this prototype. |
 
-## Live data connections
+## Architecture
 
-| Provider | Data used in Valhalla | Integration notes |
+```mermaid
+flowchart LR
+  UI[React + TypeScript + Vite] --> API[Rust + Axum API]
+  API --> Y[Yahoo Finance]
+  API --> S[SEC EDGAR]
+  API --> F[Finnhub]
+  API --> D[DBnomics]
+  UI -->|Vite /api proxy| API
+```
+
+The Rust service runs at `http://127.0.0.1:3001` by default. Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests to the backend.
+
+## Data sources
+
+| Provider | Used for | Access |
 | --- | --- | --- |
-| **Yahoo Finance** | Quotes, symbol search, and historical price candles | Requests are served through the Rust backend, with a Vite proxy for Yahoo symbol search during development. Yahoo endpoints are unofficial, and their availability and coverage can vary. |
-| **SEC EDGAR** | Company submissions, filing history, and standardized XBRL company facts | Backend requests use a declared SEC `User-Agent`. Company facts and filing availability vary by issuer. |
-| **DBnomics** | Searchable macroeconomic series and historical observations | DBnomics aggregates data from statistical agencies. Each underlying series can have its own terms. This is historical series data, not a live event calendar with consensus forecasts. |
-| **Finnhub** | General, forex, crypto, merger, and company news | The API key stays in backend environment configuration and is sent only by the Rust service. Availability depends on the Finnhub account and provider limits. |
+| [Yahoo Finance](https://finance.yahoo.com/) | Quotes, symbol search, and historical candles | No API key configured. Yahoo endpoints are unofficial and may change or limit requests. |
+| [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Filing history and standardized company facts | Configure a contact-bearing `SEC_USER_AGENT` in the backend environment. |
+| [DBnomics](https://docs.db.nomics.world/web-api/) | Search and observations for historical macroeconomic series | Public API; outbound HTTPS is required. An HTTP proxy can be configured if needed. |
+| [Finnhub](https://finnhub.io/docs/api) | Market and company news | Configure your own `FINNHUB_API_KEY`. Provider coverage depends on the account and plan. |
 
-Valhalla displays live values where a connected provider covers the field. Where it does not, the interface shows unavailable data instead of filling in plausible-looking sample values. Some product catalog and community views remain prototype content.
+Valhalla shows provider data where available. Coverage varies by instrument and field; the prototype may still show sample content in some catalog or community sections. DBnomics provides historical series, not a live economic calendar with consensus forecasts.
 
-## Run locally
+## Get started
 
 ### Requirements
 
 - Node.js and npm
-- Rust stable with Cargo
-- A C/C++ toolchain for the Rust target
+- Stable Rust and Cargo
+- A native C/C++ linker toolchain for your Rust target
 
-For Windows GNU builds, install MinGW-w64 with `gcc`, `ar`, `as`, and `dlltool`. The backend launcher detects a workspace toolchain at `.local-tools/mingw64/bin` or uses tools on `PATH`. `.local-tools` is ignored by Git. Windows MSVC builds can use Visual Studio C++ Build Tools and the Windows SDK.
+On Windows, use either Visual Studio C++ Build Tools with the Windows SDK, or the GNU Rust target with MinGW-w64 (`gcc`, `ar`, `as`, and `dlltool`). The backend launcher also detects MinGW at `.local-tools/mingw64/bin`; that local toolchain folder is not part of the repository.
 
-### Install and start
+### Install and run
 
 ```bash
 git clone https://github.com/Dattebayoolo/Valhalla.git
 cd Valhalla
-npm install
+npm ci
 npm run dev
 ```
 
-The combined development command starts Vite on port `5173` and the Rust backend on port `3001`. Run it once to start both services.
+The combined command starts Vite and the Rust backend together. The first backend build downloads Rust crates and may take a little longer.
 
-To run them in separate terminals:
+### Configure providers
 
-```bash
-# Terminal 1
-npm run dev:backend
-
-# Terminal 2
-npm run dev:frontend
-```
-
-## Configure data providers
-
-Create `.env.local` in the project root. The development backend launcher loads this file automatically. Restart the backend after changing these settings.
+Create `.env.local` in the repository root. Use your own contact and Finnhub key; this file is ignored by Git. Restart the backend after changing it.
 
 ```dotenv
-# Required for SEC EDGAR requests; use an app name and a contact email you control.
+# Needed for SEC company data. Use an application name and an email you control.
 SEC_USER_AGENT="Valhalla your-contact@example.com"
 
-# Required for Finnhub news.
+# Needed for Finnhub news.
 FINNHUB_API_KEY="your-finnhub-api-key"
 
-# Optional: set only if outbound DBnomics requests need an HTTP proxy.
+# Optional: set if your network requires a proxy for DBnomics.
 # DBNOMICS_HTTP_PROXY="http://127.0.0.1:7890"
 ```
 
-`.env.local` is ignored by Git. Never commit API keys or personal contact configuration. DBnomics defaults to `https://api.db.nomics.world/v22`; `DBNOMICS_BASE_URL` can point to a compatible endpoint. TLS verification stays enabled.
+Yahoo and DBnomics do not require credentials in this setup. SEC and Finnhub routes return a configuration error until their respective settings are supplied. The backend does not need secrets to start.
 
-## Backend API
-
-The Rust/Axum backend is the provider boundary for market data, SEC, DBnomics, and Finnhub.
-
-| Route | Purpose |
-| --- | --- |
-| `GET /api/health` | Backend health and version |
-| `GET /api/market/chart/{symbol}?range=1mo&interval=1d` | Historical market candles |
-| `GET /api/market/quotes?symbols=AAPL,MSFT` | Batch market quotes |
-| `GET /api/market/search?q=AAPL` | Instrument search |
-| `GET /api/sec/company/{symbol}` | SEC filer details, filing history, and available company facts |
-| `GET /api/dbnomics/search?q=United%20States%20CPI` | Search macroeconomic series |
-| `GET /api/dbnomics/series/{provider}/{dataset}/{series}` | Fetch observations for one DBnomics series |
-| `GET /api/news?category=general` | Finnhub general, forex, crypto, or merger news |
-| `GET /api/news/company/{symbol}?from=2026-01-01&to=2026-01-07` | Recent Finnhub company news |
-
-Finnhub supports `general`, `forex`, `crypto`, and `merger` categories. Its token is sent as a request header by Rust and is not included in browser requests.
+Check the backend at [`http://127.0.0.1:3001/api/health`](http://127.0.0.1:3001/api/health).
 
 ## Useful commands
 
-| Command | What it does |
+| Command | Description |
 | --- | --- |
-| `npm run dev` | Starts the frontend and Rust backend together |
-| `npm run dev:frontend` | Starts Vite only |
-| `npm run dev:backend` | Starts the Rust backend only |
-| `npm run build` | Type-checks and builds the frontend |
-| `npm run build:backend` | Builds the Rust backend in release mode |
-| `npm run start:backend` | Runs the release backend |
-| `npm run preview` | Serves the built frontend locally |
+| `npm run dev` | Run Vite and the Rust backend together. |
+| `npm run dev:frontend` | Run only the Vite frontend. |
+| `npm run dev:backend` | Run only the Rust backend. |
+| `npm run build` | Type-check and build the frontend. |
+| `npm run build:backend` | Build the Rust backend in release mode. |
+| `npm run test:backend` | Run Rust backend tests. |
+| `npm run start:backend` | Run the release backend. |
+| `npm run preview` | Preview the built frontend; keep the backend running for API requests. |
 
-Keep the backend running when using `npm run preview`, so proxied `/api` requests have a destination.
+## API reference
 
-## Project layout
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/health` | Backend health and version. |
+| `GET /api/market/chart/{symbol}?range=1mo&interval=1d` | Historical candles. |
+| `GET /api/market/quotes?symbols=AAPL,MSFT` | Batch quotes. Requests are limited to 25 symbols. |
+| `GET /api/market/search?q=AAPL` | Instrument search. |
+| `GET /api/sec/company/{symbol}` | SEC filer details, filings, and available company facts. |
+| `GET /api/dbnomics/search?q=United%20States%20CPI` | Search DBnomics series. |
+| `GET /api/dbnomics/series/{provider}/{dataset}/{series}` | Fetch series observations. |
+| `GET /api/news?category=general` | Finnhub general, forex, crypto, or merger news. |
+| `GET /api/news/company/{symbol}?from=2026-01-01&to=2026-01-07` | Company news for a date range. |
+
+## Repository map
 
 ```text
 src/
-  components/       Shared navigation, charts, and UI components
-  pages/            Product, market, chart, calendar, and profile pages
-  services/         Frontend provider clients
+  components/       Shared UI, navigation, and chart surface
+  pages/            Product, market, chart, calendar, and profile views
+  services/         Frontend API clients
 backend/
-  src/              Axum server and Yahoo, SEC, DBnomics, Finnhub adapters
+  src/              Axum server and provider integrations
 scripts/            Development and Rust toolchain launchers
-public/             Static assets, including the favicon
+docs/assets/        README artwork
+public/             Static assets and favicon
 ```
 
-## Data and prototype notes
+Vela’s chart attribution notice is included in [`NOTICE`](NOTICE). Keep it with redistributions of this project.
 
-- Yahoo Finance endpoints are unofficial and may be delayed, rate-limited, or unavailable. Review provider terms and licensing before deployment or redistribution.
-- SEC company facts are standardized filing data; not every company reports every metric.
-- DBnomics supplies historical observations and does not replace a live economic-event calendar.
-- Finnhub news depends on backend configuration and the account’s access limits.
-- Valhalla is an active prototype. Data coverage and product behavior continue to evolve.
+## Data and security notes
+
+- Keep `.env.local` and provider credentials private. Do not commit keys or personal SEC contact configuration.
+- Yahoo Finance endpoints are unofficial and can be delayed, rate-limited, or changed. Review provider terms before deployment or redistribution.
+- SEC facts depend on company filings and may not contain every metric for every issuer.
+- Finnhub coverage and rate limits depend on your account.
+- DBnomics observations remain subject to the terms of their original statistical sources.
+- This repository is a prototype, not a trading or investment recommendation service.

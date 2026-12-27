@@ -1,21 +1,22 @@
 .account-actions {
   flex: 0 0 auto;
-  border-top: 1px solid #292929;
-  padding: 16px 24px 20px;
-  color: #999;
-  font-size: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.075);
+  padding: 17px 24px 22px;
+  color: #a5adbc;
+  font-size: 12px;
   text-align: center;
 }
-.account-actions p { margin: 0 0 8px; }
+.account-actions p { margin: 0 0 9px; color: #a5adbc; }
 .account-actions button {
   background: none;
   border: 0;
   padding: 0;
-  color: #dedede;
+  color: #8baeff;
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
 }
-.account-actions button:hover { text-decoration: underline; }
-.account-actions button:focus-visible { outline: 2px solid #5798ff; outline-offset: 3px; }
-.account-actions > span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.account-actions button:hover { color: #b5caff; text-decoration: underline; text-underline-offset: 3px; }
+.account-actions button:focus-visible { outline: 2px solid #5c8dff; outline-offset: 3px; border-radius: 2px; }
+.account-actions > span { display: inline-flex; align-items: center; gap: 6px; color: #717987; font-size: 10px; }
+.account-actions > span svg { color: #8b94a4; }

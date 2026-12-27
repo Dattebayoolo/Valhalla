@@ -5249,6 +5249,260 @@ select:focus-visible {
   outline: none;
 }
 
+/* Current Valhalla account surface; the left-side cinematic and all motion remain as authored above. */
+.tv-authpage {
+  grid-template-columns: minmax(0, 1.04fr) minmax(440px, 0.96fr);
+  color: var(--ink);
+  background: var(--bg-hero);
+}
+
+.tv-authpage-main {
+  background:
+    radial-gradient(ellipse 74% 52% at 50% 16%, rgba(92, 141, 255, 0.09), transparent 72%),
+    radial-gradient(ellipse 58% 40% at 90% 88%, rgba(18, 196, 158, 0.045), transparent 72%),
+    #05070c;
+}
+
+.tv-authpage-top {
+  padding: 24px clamp(20px, 3vw, 42px) 0;
+}
+
+.tv-authpage-top .tv-brand {
+  gap: 7px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  font-size: 22px;
+  letter-spacing: -0.045em;
+  text-shadow: none;
+}
+
+.tv-authpage-top .tv-brand::after {
+  display: none;
+}
+
+.tv-authpage-top .tv-brand-mark {
+  display: block;
+  width: 27px;
+  height: 24px;
+}
+
+.tv-authpage-icon {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.tv-authpage-icon:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.tv-authpage-body {
+  padding: 28px clamp(22px, 4vw, 56px) 24px;
+}
+
+.tv-authpage-card {
+  width: min(424px, 100%);
+  padding: 34px 34px 30px;
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(15, 18, 25, 0.98), rgba(8, 10, 15, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 28px 80px rgba(0, 0, 0, 0.42);
+}
+
+.tv-authpage-head {
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.tv-authpage-kicker {
+  display: block;
+  margin-bottom: 10px;
+  color: #8baeff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1.4;
+}
+
+.tv-authpage-plan-pill {
+  margin-bottom: 14px;
+  border-color: rgba(92, 141, 255, 0.3);
+  background: rgba(92, 141, 255, 0.1);
+  color: #c2d3ff;
+}
+
+.tv-authpage-card h3 {
+  margin-bottom: 9px;
+  color: var(--ink);
+  font-size: clamp(25px, 2vw, 29px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.16;
+  text-align: left;
+}
+
+.tv-authpage-head p {
+  max-width: 340px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.tv-authpage-primary,
+.tv-authpage-outline {
+  height: 46px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.tv-authpage-primary {
+  border-color: #f3f5f8;
+  color: #090b10;
+  background: #f3f5f8;
+  box-shadow: none;
+}
+
+.tv-authpage-primary:hover {
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(255, 255, 255, 0.08);
+}
+
+.tv-authpage-more {
+  min-height: 38px;
+  justify-content: space-between;
+  margin-top: 11px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+}
+
+.tv-authpage-more:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+.tv-authpage-social-grid {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tv-authpage-social-tile {
+  height: 44px;
+  border-color: var(--border);
+  border-radius: 10px;
+  background: #10131a;
+}
+
+.tv-authpage-social-tile:hover {
+  border-color: var(--border-strong);
+  background: #171c26;
+}
+
+.tv-authpage-or {
+  gap: 12px;
+  margin: 17px 0;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.tv-authpage-or::before,
+.tv-authpage-or::after {
+  background: var(--border);
+}
+
+.tv-authpage-or::after {
+  background: var(--border);
+}
+
+.tv-authpage-outline {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: #10131a;
+}
+
+.tv-authpage-outline:hover {
+  border-color: rgba(92, 141, 255, 0.48);
+  background: rgba(92, 141, 255, 0.075);
+}
+
+.tv-authpage-form .tv-authpage-head {
+  margin-bottom: 22px;
+}
+
+.tv-authpage-form label {
+  color: #c5cad4;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tv-authpage-field input {
+  height: 46px;
+  border-color: #292e38;
+  border-radius: 10px;
+  background: #0b0e14;
+}
+
+.tv-authpage-field input:hover {
+  border-color: #414958;
+}
+
+.tv-authpage-field input::placeholder {
+  color: #737d8d;
+}
+
+.tv-authpage-field input:focus {
+  border-color: var(--blue);
+  background: #0d1119;
+  box-shadow: 0 0 0 3px rgba(92, 141, 255, 0.16);
+}
+
+.tv-authpage-field-icon {
+  color: #8b94a4;
+}
+
+.tv-authpage-submit {
+  height: 46px;
+  border-radius: 11px;
+  border-color: #f3f5f8;
+  color: #090b10;
+  background: #f3f5f8;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.tv-authpage-submit:hover {
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(255, 255, 255, 0.08);
+}
+
+.tv-authpage-legal {
+  margin-top: 16px;
+  color: #7f8794;
+  font-size: 10.5px;
+}
+
+.tv-authpage-legal a {
+  color: #c1c8d2;
+  text-decoration-color: rgba(193, 200, 210, 0.36);
+}
+
+.tv-authpage-feedback {
+  border-color: rgba(92, 141, 255, 0.26);
+  border-radius: 10px;
+  color: #c8d7ff;
+  background: rgba(92, 141, 255, 0.085);
+}
+
 @keyframes tv-authpage-fade {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -5279,7 +5533,7 @@ select:focus-visible {
   }
 
   .tv-authpage-top {
-    padding: 18px 16px 0;
+    padding: 16px 18px 0;
   }
 
   .tv-authpage-body {
@@ -5287,8 +5541,8 @@ select:focus-visible {
   }
 
   .tv-authpage-card {
-    padding: 26px 22px 24px;
-    border-radius: 16px;
+    padding: 28px 24px 24px;
+    border-radius: 18px;
   }
 }
 

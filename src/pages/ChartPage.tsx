@@ -1,10 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
-  type MouseEvent as ReactMouseEvent,
 } from 'react'
 import {
   BarChart2,
@@ -15,9 +15,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Crosshair,
-  Eye,
-  EyeOff,
   HelpCircle,
   Home,
   Layers,
@@ -25,36 +22,29 @@ import {
   Lightbulb,
   LineChart,
   List,
-  Lock,
   Menu,
-  Magnet,
   Maximize2,
-  Minus,
   MoreHorizontal,
   Newspaper,
   Pause,
-  PenTool,
   Play,
   Plus,
-  Redo2,
   RotateCcw,
-  Ruler,
   Save,
   Search,
   Settings,
   SkipForward,
-  Square,
   SquarePen,
   Trash2,
-  TrendingUp,
-  Type,
-  Undo2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { SCREENER_STOCKS } from '../data/terminalData'
 import { MarketInstrumentLogo } from '../components/MarketInstrumentLogo'
+import { VelaChartSurface } from '../components/VelaChartSurface'
+import type { NativeIndicatorInfo, OHLCV } from '@luxalgo/vela'
+import type { VelaWorkspace, WorkspaceState } from '@luxalgo/vela/workspace'
 import {
   fetchMarketChart,
   fetchMarketQuotes,
@@ -63,25 +53,26 @@ import {
   type MarketQuote,
   type MarketSearchResult,
 } from '../services/marketApi'
-import {
-  calculateBollingerBands,
-  calculateEma,
-  calculateSessionVwap,
-  calculateSma,
-  tradingSessionKey,
-  type BollingerValue,
-  type PriceVolumeBar,
-} from '../services/technicalIndicators'
 import './chartPage.css'
 
 type Candle = { time: number; label: string; o: number; h: number; l: number; c: number; v: number }
 type RangeId = '1D' | '5D' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y' | 'All'
 type IntervalId = '1m' | '5m' | '15m' | '1h' | '4h' | 'D' | 'W' | 'M'
 type ChartType = 'candles' | 'hollow' | 'line' | 'area'
-type IndicatorId = 'sma20' | 'ema50' | 'bb' | 'vwap'
+type IndicatorId = string
+type IndicatorLibrarySection = 'my-scripts' | 'purchased' | 'technicals' | 'fundamentals' | 'editors-picks' | 'top' | 'trending' | 'marketplace'
+type IndicatorLibraryTab = 'Indicators' | 'Strategies' | 'Profiles' | 'Patterns' | 'Options'
 type SidePanelId = 'watchlist' | 'alerts' | 'news' | 'calendar' | 'data' | 'settings'
-type UserDrawing = { id: string; kind: 'hline' | 'trend'; p1: number; i1: number; p2?: number; i2?: number }
 type PriceAlert = { id: string; symbol: string; price: number; note: string; active: boolean }
+type ChartLayoutId = '1' | '2h' | '2v' | '4' | '8'
+
+const CHART_LAYOUTS: { id: ChartLayoutId; label: string; detail: string; columns: number; rows: number }[] = [
+  { id: '1', label: 'Single chart', detail: 'One chart', columns: 1, rows: 1 },
+  { id: '2h', label: 'Two charts', detail: 'Side by side', columns: 2, rows: 1 },
+  { id: '2v', label: 'Two charts', detail: 'Stacked', columns: 1, rows: 2 },
+  { id: '4', label: 'Four charts', detail: '2 × 2 grid', columns: 2, rows: 2 },
+  { id: '8', label: 'Eight charts', detail: '4 × 2 grid', columns: 4, rows: 2 },
+]
 
 type Instrument = {
   symbol: string
@@ -109,6 +100,46 @@ type Instrument = {
   target: string
   perf: { label: string; value: number }[]
   seed: number
+}
+
+type SavedSuperchartLayout = {
+  id: string
+  name: string
+  updatedAt: number
+  state: WorkspaceState
+  view: {
+    symbol: string
+    range: RangeId
+    interval: IntervalId
+    chartType: ChartType
+    indicators: IndicatorId[]
+    showVol: boolean
+    showGrid: boolean
+    showQuotes: boolean
+    instrument: Instrument
+  }
+}
+
+const SAVED_SUPERCHARTS_KEY = 'valhalla.supercharts.saved-layouts.v1'
+
+function readSavedSupercharts(): SavedSuperchartLayout[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(SAVED_SUPERCHARTS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((entry): entry is SavedSuperchartLayout =>
+      entry !== null
+      && typeof entry === 'object'
+      && typeof entry.id === 'string'
+      && typeof entry.name === 'string'
+      && typeof entry.updatedAt === 'number'
+      && entry.state !== null
+      && typeof entry.state === 'object'
+      && entry.view !== null
+      && typeof entry.view === 'object',
+    )
+  } catch {
+    return []
+  }
 }
 
 const INSTRUMENTS: Instrument[] = [
@@ -284,18 +315,8 @@ function yahooChartRequest(range: RangeId, interval: IntervalId) {
   return { range: yahooRange, interval: yahooInterval }
 }
 
-function rangeStartSeconds(range: RangeId, latestTime: number): number {
-  const latest = new Date(latestTime * 1000)
-  if (range === 'All') return 0
-  if (range === 'YTD') return Date.UTC(latest.getUTCFullYear(), 0, 1) / 1000
-  if (range === '1D') latest.setUTCDate(latest.getUTCDate() - 1)
-  else if (range === '5D') latest.setUTCDate(latest.getUTCDate() - 7)
-  else if (range === '1M') latest.setUTCMonth(latest.getUTCMonth() - 1)
-  else if (range === '3M') latest.setUTCMonth(latest.getUTCMonth() - 3)
-  else if (range === '6M') latest.setUTCMonth(latest.getUTCMonth() - 6)
-  else if (range === '1Y') latest.setUTCFullYear(latest.getUTCFullYear() - 1)
-  else latest.setUTCFullYear(latest.getUTCFullYear() - 5)
-  return Math.floor(latest.getTime() / 1000)
+function tradingSessionKey(time: number, timeZone?: string | null) {
+  return new Date(time * 1000).toLocaleDateString('en-CA', { timeZone: timeZone || 'UTC' })
 }
 
 function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
@@ -344,27 +365,8 @@ function marketCandles(chart: MarketChart, interval: IntervalId): Candle[] {
   return aggregated
 }
 
-const INDICATOR_META: { id: IndicatorId; label: string; short: string; color: string }[] = [
-  { id: 'sma20', label: 'Simple Moving Average (20)', short: 'SMA 20', color: '#5c8dff' },
-  { id: 'ema50', label: 'Exponential Moving Average (50)', short: 'EMA 50', color: '#f59e0b' },
-  { id: 'bb', label: 'Bollinger Bands (20, 2)', short: 'BB 20,2', color: '#a855f7' },
-  { id: 'vwap', label: 'Session VWAP (intraday)', short: 'VWAP', color: '#38bdf8' },
-]
-const INTRADAY_INTERVALS: IntervalId[] = ['1m', '5m', '15m', '1h', '4h']
-
-function niceStep(raw: number) {
-  const mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))))
-  const norm = raw / mag
-  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10
-  return mult * mag
-}
-
 function fmt(v: number, decimals: number) {
   return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-}
-
-function indicatorText(value: number | null | undefined, decimals: number) {
-  return typeof value === 'number' && Number.isFinite(value) ? fmt(value, decimals) : '—'
 }
 
 function fmtVolume(value: number) {
@@ -401,28 +403,6 @@ function TechnicalGauge({ score, rating }: { score: number; rating: string }) {
   )
 }
 
-const TOOL_GROUPS = [
-  [
-    { id: 'cursor', icon: Crosshair, label: 'Crosshair' },
-    { id: 'trend', icon: TrendingUp, label: 'Trend line' },
-    { id: 'hline', icon: Minus, label: 'Horizontal line' },
-    { id: 'fib', icon: Layers, label: 'Fib retracement' },
-  ],
-  [
-    { id: 'brush', icon: PenTool, label: 'Brush' },
-    { id: 'shape', icon: Square, label: 'Geometric shapes' },
-    { id: 'text', icon: Type, label: 'Text annotation' },
-  ],
-  [
-    { id: 'measure', icon: Ruler, label: 'Measure' },
-    { id: 'zoom', icon: ZoomIn, label: 'Zoom in' },
-  ],
-  [
-    { id: 'magnet', icon: Magnet, label: 'Magnet mode' },
-    { id: 'lock', icon: Lock, label: 'Lock drawings' },
-  ],
-]
-
 const SIDE_RAIL_ITEMS: { id: SidePanelId; icon: typeof List; label: string }[] = [
   { id: 'watchlist', icon: List, label: 'Watchlist & details' },
   { id: 'alerts', icon: Bell, label: 'Alerts' },
@@ -432,6 +412,14 @@ const SIDE_RAIL_ITEMS: { id: SidePanelId; icon: typeof List; label: string }[] =
   { id: 'settings', icon: Settings, label: 'Chart settings' },
 ]
 
+const INDICATOR_LIBRARY_GROUPS: { title: string; items: { id: IndicatorLibrarySection; label: string; icon: typeof List }[] }[] = [
+  { title: 'PERSONAL', items: [{ id: 'my-scripts', label: 'My scripts', icon: SquarePen }, { id: 'purchased', label: 'Purchased', icon: Save }] },
+  { title: 'BUILT-IN', items: [{ id: 'technicals', label: 'Technicals', icon: BarChart2 }, { id: 'fundamentals', label: 'Fundamentals', icon: Layers }] },
+  { title: 'COMMUNITY', items: [{ id: 'editors-picks', label: "Editors’ picks", icon: Lightbulb }, { id: 'top', label: 'Top', icon: LineChart }, { id: 'trending', label: 'Trending', icon: RotateCcw }, { id: 'marketplace', label: 'Marketplace', icon: LayoutGrid }] },
+]
+
+const INDICATOR_LIBRARY_TABS: IndicatorLibraryTab[] = ['Indicators', 'Strategies', 'Profiles', 'Patterns', 'Options']
+
 export function ChartPage({
   onNavigateHome,
   onOpenAuth,
@@ -439,6 +427,7 @@ export function ChartPage({
   terminalMode = false,
   initialSymbol = 'PLTR',
   onOpenScreenerTable,
+  onNavigate,
 }: {
   onNavigateHome: () => void
   onOpenAuth: () => void
@@ -446,6 +435,7 @@ export function ChartPage({
   terminalMode?: boolean
   initialSymbol?: string
   onOpenScreenerTable?: () => void
+  onNavigate?: (hash: string) => void
 }) {
   const [symbol, setSymbol] = useState(initialSymbol)
   const [range, setRange] = useState<RangeId>(terminalMode ? '1Y' : '6M')
@@ -453,18 +443,21 @@ export function ChartPage({
   const [interval, setIntervalId] = useState<IntervalId>('D')
   const [chartType, setChartType] = useState<ChartType>(terminalMode ? 'area' : 'candles')
   const [indicators, setIndicators] = useState<IndicatorId[]>([])
-  const [tool, setTool] = useState('cursor')
-  const [hideDrawings, setHideDrawings] = useState(false)
-  const [drawings, setDrawings] = useState<UserDrawing[]>([])
-  const [draftTrend, setDraftTrend] = useState<{ i: number; p: number } | null>(null)
+  const [indicatorCatalog, setIndicatorCatalog] = useState<NativeIndicatorInfo[]>([])
+  const [indicatorQuery, setIndicatorQuery] = useState('')
+  const [indicatorLibrarySection, setIndicatorLibrarySection] = useState<IndicatorLibrarySection>('technicals')
+  const [indicatorLibraryTab, setIndicatorLibraryTab] = useState<IndicatorLibraryTab>('Indicators')
   const [showQuotes, setShowQuotes] = useState(true)
   const [showVol, setShowVol] = useState(true)
   const [showGrid, setShowGrid] = useState(true)
-  const [showEvents, setShowEvents] = useState(true)
   const [sidePanel, setSidePanel] = useState<SidePanelId>('watchlist')
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [watchGroup, setWatchGroup] = useState<'All' | Instrument['group']>('All')
-  const [openMenu, setOpenMenu] = useState<'interval' | 'type' | 'indicators' | null>(null)
+  const [openMenu, setOpenMenu] = useState<'interval' | 'type' | 'indicators' | 'layout' | 'save' | null>(null)
+  const [chartLayout, setChartLayout] = useState<ChartLayoutId>('1')
+  const [savedLayouts, setSavedLayouts] = useState<SavedSuperchartLayout[]>(readSavedSupercharts)
+  const [saveName, setSaveName] = useState('My layout')
+  const velaWorkspaceRef = useRef<VelaWorkspace | null>(null)
   const [symbolModal, setSymbolModal] = useState(false)
   const [symbolQuery, setSymbolQuery] = useState('')
   const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>('All')
@@ -474,6 +467,11 @@ export function ChartPage({
   const [alertModal, setAlertModal] = useState(false)
   const [alertPriceInput, setAlertPriceInput] = useState('')
   const [alertNoteInput, setAlertNoteInput] = useState('Price crossed level')
+  const [shareIdeaModal, setShareIdeaModal] = useState(false)
+  const [tradeModal, setTradeModal] = useState(false)
+  const [shareIdeaTitle, setShareIdeaTitle] = useState('')
+  const [shareIdeaText, setShareIdeaText] = useState('')
+  const [shareIdeaDirection, setShareIdeaDirection] = useState<'Long' | 'Short'>('Long')
   const [alerts, setAlerts] = useState<PriceAlert[]>([
     { id: 'al-1', symbol: 'AAPL', price: 350.0, note: 'Breakout watch', active: true },
     { id: 'al-2', symbol: 'BTCUSD', price: 52000, note: 'Range high test', active: true },
@@ -481,13 +479,16 @@ export function ChartPage({
   const [replayOn, setReplayOn] = useState(false)
   const [replayPlaying, setReplayPlaying] = useState(false)
   const [replayEnd, setReplayEnd] = useState(141)
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverTime, setHoverTime] = useState<number | null>(null)
   const [zoomDelta, setZoomDelta] = useState(0)
   const [trdMode, setTrdMode] = useState<'TRD' | 'ADJ'>('TRD')
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(() => new Date())
-  const [stageSize, setStageSize] = useState({ w: 1020, h: 740 })
-  const stageRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const nextSymbol = initialSymbol.trim().toUpperCase()
+    if (nextSymbol && nextSymbol !== symbol) setSymbol(nextSymbol)
+  }, [initialSymbol, symbol])
 
   const baseInstruments = terminalMode ? SCREENER_INSTRUMENTS : INSTRUMENTS
   const instruments = useMemo(() => {
@@ -508,6 +509,17 @@ export function ChartPage({
   const yahooSymbol = YAHOO_SYMBOLS[symbol] ?? symbol
   const yahooRequest = yahooChartRequest(range, interval)
   const marketKey = `${yahooSymbol}:${range}:${yahooRequest.range}:${yahooRequest.interval}`
+  const onVelaCrosshairTime = useCallback((time: number | null) => setHoverTime(time), [])
+  const onVelaWorkspaceChange = useCallback((workspace: VelaWorkspace | null) => {
+    velaWorkspaceRef.current = workspace
+  }, [])
+  const onVelaLayoutChange = useCallback((nextLayout: string) => {
+    if (CHART_LAYOUTS.some((item) => item.id === nextLayout)) setChartLayout(nextLayout as ChartLayoutId)
+  }, [])
+  const onVelaIndicatorCatalog = useCallback((catalog: NativeIndicatorInfo[]) => {
+    setIndicatorCatalog(catalog.filter((item) => item.type !== 'volume').sort((a, b) => a.title.localeCompare(b.title)))
+  }, [])
+  const onVelaIndicatorsChange = useCallback((types: string[]) => setIndicators(types), [])
   const [marketResult, setMarketResult] = useState<{ key: string; chart: MarketChart } | null>(null)
   const [marketStatus, setMarketStatus] = useState<'loading' | 'live' | 'demo'>('loading')
   const [watchQuotes, setWatchQuotes] = useState<Record<string, MarketQuote>>({})
@@ -640,24 +652,19 @@ export function ChartPage({
   const allCandles = useMemo(() => {
     return marketChart ? marketCandles(marketChart, interval) : []
   }, [interval, marketChart])
+  const velaCandles = useMemo<OHLCV[]>(() => allCandles.map((candle) => ({
+    time: candle.time * 1000,
+    open: candle.o,
+    high: candle.h,
+    low: candle.l,
+    close: candle.c,
+    volume: candle.v,
+  })), [allCandles])
   const hasChartData = marketStatus === 'live' && allCandles.length > 0
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(t)
-  }, [])
-
-  useEffect(() => {
-    const el = stageRef.current
-    if (!el) return
-    const ro = new ResizeObserver((entries) => {
-      const r = entries[0]?.contentRect
-      if (r && r.width > 120 && r.height > 120) {
-        setStageSize({ w: Math.round(r.width), h: Math.round(r.height) })
-      }
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
   }, [])
 
   useEffect(() => {
@@ -680,7 +687,8 @@ export function ChartPage({
         setOpenMenu(null)
         setSymbolModal(false)
         setAlertModal(false)
-        setDraftTrend(null)
+        setShareIdeaModal(false)
+        setTradeModal(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -692,11 +700,156 @@ export function ChartPage({
     window.setTimeout(() => setToast(''), 2400)
   }
 
+  function persistSavedLayouts(next: SavedSuperchartLayout[]) {
+    try {
+      window.localStorage.setItem(SAVED_SUPERCHARTS_KEY, JSON.stringify(next))
+      setSavedLayouts(next)
+      return true
+    } catch {
+      notify('Could not save this layout in browser storage')
+      return false
+    }
+  }
+
+  function saveWorkspaceLayout(name = saveName) {
+    const workspace = velaWorkspaceRef.current
+    const cleanName = name.trim()
+    if (!workspace) {
+      notify('Chart workspace is still loading')
+      return
+    }
+    if (!cleanName) {
+      notify('Give this layout a name first')
+      return
+    }
+
+    const existing = savedLayouts.find((item) => item.name.toLowerCase() === cleanName.toLowerCase())
+    const saved: SavedSuperchartLayout = {
+      id: existing?.id ?? `layout-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanName,
+      updatedAt: Date.now(),
+      state: workspace.getState(),
+      view: {
+        symbol,
+        range,
+        interval,
+        chartType,
+        indicators: [...indicators],
+        showVol,
+        showGrid,
+        showQuotes,
+        instrument: selectedInst,
+      },
+    }
+    const next = [saved, ...savedLayouts.filter((item) => item.id !== saved.id)].slice(0, 20)
+    if (persistSavedLayouts(next)) {
+      setSaveName(cleanName)
+      notify(`“${cleanName}” saved on this device`)
+    }
+  }
+
+  function loadWorkspaceLayout(saved: SavedSuperchartLayout) {
+    const workspace = velaWorkspaceRef.current
+    if (!workspace) {
+      notify('Chart workspace is still loading')
+      return
+    }
+    workspace.applyState(saved.state)
+    setSymbol(saved.view.symbol)
+    setRange(saved.view.range)
+    setIntervalId(saved.view.interval)
+    setChartType(saved.view.chartType)
+    setIndicators(saved.view.indicators)
+    setShowVol(saved.view.showVol)
+    setShowGrid(saved.view.showGrid)
+    setShowQuotes(saved.view.showQuotes)
+    setCustomInstruments((current) => ({ ...current, [saved.view.instrument.symbol]: saved.view.instrument }))
+    setChartLayout(saved.state.layout as ChartLayoutId)
+    setSaveName(saved.name)
+    setOpenMenu(null)
+    notify(`“${saved.name}” loaded`)
+  }
+
+  function deleteWorkspaceLayout(id: string) {
+    const next = savedLayouts.filter((item) => item.id !== id)
+    if (persistSavedLayouts(next)) notify('Saved layout removed')
+  }
+
+  function downloadChartSnapshot() {
+    const workspace = velaWorkspaceRef.current
+    if (!workspace) {
+      notify('Chart workspace is still loading')
+      return
+    }
+    const image = workspace.screenshot()
+    if (!image) {
+      notify('Chart snapshot is not available yet')
+      return
+    }
+    const safeSymbol = symbol.replace(/[^a-z0-9_-]/gi, '-') || 'chart'
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const link = document.createElement('a')
+    link.href = image
+    link.download = `${safeSymbol}-${chartLayout === '1' ? 'chart' : 'layout'}-${timestamp}.png`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    notify(chartLayout === '1' ? 'Chart snapshot downloaded' : 'Workspace snapshot downloaded')
+  }
+
+  function openShareIdea() {
+    setShareIdeaTitle(`${symbol} chart idea`)
+    setShareIdeaText('')
+    setShareIdeaDirection(activeInst.pct >= 0 ? 'Long' : 'Short')
+    setShareIdeaModal(true)
+  }
+
+  async function submitShareIdea(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const title = shareIdeaTitle.trim()
+    const thesis = shareIdeaText.trim()
+    if (!title || !thesis) return
+
+    const shareUrl = new URL(window.location.href)
+    shareUrl.hash = `#/chart?symbol=${encodeURIComponent(symbol)}`
+    const text = `${title}\n${symbol} · ${interval} · ${shareIdeaDirection} · ${fmt(activeInst.last, activeInst.decimals)} ${activeInst.currency}\n\n${thesis}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text, url: shareUrl.toString() })
+        setShareIdeaModal(false)
+        notify('Idea shared')
+        return
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+    }
+
+    const shareContent = `${text}\n\nOpen chart: ${shareUrl.toString()}`
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareContent)
+      } else {
+        const copyField = document.createElement('textarea')
+        copyField.value = shareContent
+        copyField.setAttribute('readonly', '')
+        copyField.style.position = 'fixed'
+        copyField.style.opacity = '0'
+        document.body.appendChild(copyField)
+        copyField.select()
+        const copied = document.execCommand('copy')
+        copyField.remove()
+        if (!copied) throw new Error('Clipboard is unavailable')
+      }
+      setShareIdeaModal(false)
+      notify('Idea and chart link copied')
+    } catch {
+      notify('Could not copy idea. Check browser clipboard permissions.')
+    }
+  }
+
   function selectSymbol(sym: string) {
     setSymbol(sym)
-    setHoverIdx(null)
-    setDrawings([])
-    setDraftTrend(null)
+    setHoverTime(null)
     setReplayOn(false)
     setReplayPlaying(false)
     setReplayEnd(141)
@@ -718,179 +871,23 @@ export function ChartPage({
   }
 
   const slicedEnd = replayOn ? Math.min(allCandles.length, Math.max(1, replayEnd)) : allCandles.length
-  const rangeCandles = allCandles.slice(0, slicedEnd)
-  const latestVisibleTime = rangeCandles[rangeCandles.length - 1]?.time
-  const requestedRangeStart = latestVisibleTime === undefined ? 0 : rangeStartSeconds(range, latestVisibleTime)
-  const foundRangeStart = rangeCandles.findIndex((candle) => candle.time >= requestedRangeStart)
-  const rangeStartIndex = foundRangeStart < 0 ? 0 : foundRangeStart
-  const rangeBarCount = Math.max(1, slicedEnd - rangeStartIndex)
-  const count = Math.max(1, Math.min(rangeBarCount, rangeBarCount - zoomDelta))
-  const visibleStart = Math.max(rangeStartIndex, slicedEnd - count)
   const indicatorSource = useMemo(() => allCandles.slice(0, slicedEnd), [allCandles, slicedEnd])
-  const visible = useMemo(() => indicatorSource.slice(visibleStart), [indicatorSource, visibleStart])
-
-  // Calculate overlays across the full loaded history, then align them with the visible bars.
-  // This keeps moving averages stable when the chart is panned, zoomed, or replayed.
-  const sourceCloses = useMemo(() => indicatorSource.map((candle) => candle.c), [indicatorSource])
-  const sourceBars = useMemo<PriceVolumeBar[]>(() => indicatorSource.map((candle) => ({
-    time: candle.time,
-    high: candle.h,
-    low: candle.l,
-    close: candle.c,
-    volume: candle.v,
-  })), [indicatorSource])
-  const visibleCloses = useMemo(() => visible.map((candle) => candle.c), [visible])
-  const sma20 = useMemo(() => calculateSma(sourceCloses, 20).slice(visibleStart), [sourceCloses, visibleStart])
-  const ema50 = useMemo(() => calculateEma(sourceCloses, 50).slice(visibleStart), [sourceCloses, visibleStart])
-  const bb = useMemo(() => calculateBollingerBands(sourceCloses, 20, 2).slice(visibleStart), [sourceCloses, visibleStart])
-  const vwapAvailable = INTRADAY_INTERVALS.includes(interval)
-  const vwap = useMemo(
-    () => vwapAvailable ? calculateSessionVwap(sourceBars, marketChart?.exchangeTimezoneName).slice(visibleStart) : new Array<number | null>(visible.length).fill(null),
-    [marketChart?.exchangeTimezoneName, sourceBars, visible.length, visibleStart, vwapAvailable]
-  )
-
-  // Dynamic geometry sized 1:1 to stage container for razor-sharp hairlines
-  const W = stageSize.w
-  const H = stageSize.h
-  const AXIS_W = 84
-  const XAXIS_H = 26
-  const PLOT_LEFT = 4
-  const PLOT_RIGHT = W - AXIS_W
-  const PRICE_TOP = 16
-  const PRICE_BOTTOM = terminalMode ? H - XAXIS_H - 6 : showVol ? Math.round(H * 0.77) : H - XAXIS_H - 6
-  const VOL_TOP = terminalMode ? Math.round(H * 0.78) : PRICE_BOTTOM + 14
-  const VOL_BOTTOM = H - XAXIS_H - 2
-
-  const layout = useMemo(() => {
-    const emptyRange = Math.max(Math.abs(activeInst.last) * 0.02, 1)
-    const priceValues = visible.flatMap((candle) => [candle.l, candle.h])
-    const addOverlayValues = (values: (number | null | undefined)[]) => {
-      for (const value of values) if (typeof value === 'number' && Number.isFinite(value)) priceValues.push(value)
-    }
-    if (indicators.includes('sma20')) addOverlayValues(sma20)
-    if (indicators.includes('ema50')) addOverlayValues(ema50)
-    if (indicators.includes('bb')) {
-      addOverlayValues(bb.map((value) => value?.upper))
-      addOverlayValues(bb.map((value) => value?.lower))
-    }
-    if (indicators.includes('vwap') && vwapAvailable) addOverlayValues(vwap)
-    const lo0 = priceValues.length ? Math.min(...priceValues) : activeInst.last - emptyRange
-    const hi0 = priceValues.length ? Math.max(...priceValues) : activeInst.last + emptyRange
-    const pad = (hi0 - lo0) * 0.08 || Math.abs(hi0) * 0.01 || 1
-    const stepP = niceStep((hi0 - lo0 + pad * 2) / 8 || 1)
-    const lo = Math.floor((lo0 - pad * 0.6) / stepP) * stepP
-    const hi = Math.ceil((hi0 + pad * 1.1) / stepP) * stepP
-    const yPrice = (p: number) => PRICE_TOP + (1 - (p - lo) / Math.max(hi - lo, 1e-9)) * (PRICE_BOTTOM - PRICE_TOP)
-    const priceFromY = (y: number) => lo + (1 - (y - PRICE_TOP) / Math.max(PRICE_BOTTOM - PRICE_TOP, 1)) * (hi - lo)
-    const maxVol = Math.max(...visible.map((c) => c.v), 1)
-    const yVol = (v: number) => VOL_BOTTOM - (v / maxVol) * Math.max(VOL_BOTTOM - VOL_TOP, 1)
-    const step = (PLOT_RIGHT - PLOT_LEFT) / Math.max(visible.length, 1)
-    const candleW = Math.max(1.5, Math.min(11, step * 0.66))
-    const ticks: { y: number; price: number }[] = []
-    for (let p = lo; p <= hi + stepP * 0.001; p += stepP) {
-      const y = yPrice(p)
-      if (y >= PRICE_TOP + 6 && y <= PRICE_BOTTOM - 4) ticks.push({ price: p, y })
-    }
-    const labelEvery = Math.max(1, Math.ceil(visible.length / Math.max(5, Math.floor(PLOT_RIGHT / 140))))
-    const xLabels = visible
-      .map((c, i) => ({ c, i, x: PLOT_LEFT + i * step + step / 2 }))
-      .filter(({ i, x }) => i % labelEvery === 0 && x > 56 && x < PLOT_RIGHT - 36)
-    const eventIdx = [
-      { idx: Math.floor(visible.length * 0.34), tag: 'E', bg: '#089981' },
-      { idx: Math.floor(visible.length * 0.72), tag: 'E', bg: '#089981' },
-      { idx: Math.max(0, visible.length - 1), tag: '⚡', bg: '#a855f7' },
-    ].filter((e) => e.idx >= 0 && e.idx < visible.length)
-    return { yPrice, priceFromY, yVol, step, candleW, ticks, xLabels, eventIdx }
-  }, [activeInst.last, visible, indicators, sma20, ema50, bb, vwap, vwapAvailable, PLOT_RIGHT, PRICE_BOTTOM, VOL_TOP, VOL_BOTTOM])
+  const chartVelaCandles = useMemo(() => velaCandles.slice(0, slicedEnd), [slicedEnd, velaCandles])
 
   const emptyCandle: Candle = { time: 0, label: '', o: activeInst.last, h: activeInst.last, l: activeInst.last, c: activeInst.last, v: 0 }
-  const lastCandle = visible[visible.length - 1] ?? emptyCandle
-  const prevOfLast = visible[visible.length - 2] ?? lastCandle
-  const activeIdx = visible.length && hoverIdx !== null && hoverIdx < visible.length ? hoverIdx : Math.max(visible.length - 1, 0)
-  const active = visible[activeIdx] ?? emptyCandle
-  const prevClose = activeIdx > 0 ? visible[activeIdx - 1].c : active.o
+  const lastCandle = indicatorSource[indicatorSource.length - 1] ?? emptyCandle
+  const prevOfLast = indicatorSource[indicatorSource.length - 2] ?? lastCandle
+  const hoveredIndex = hoverTime === null ? -1 : indicatorSource.findIndex((candle) => candle.time * 1000 === hoverTime)
+  const activeIdx = hoveredIndex >= 0 ? hoveredIndex : Math.max(indicatorSource.length - 1, 0)
+  const active = indicatorSource[activeIdx] ?? emptyCandle
+  const prevClose = activeIdx > 0 ? indicatorSource[activeIdx - 1].c : active.o
   const delta = active.c - prevClose
   const deltaPct = (delta / Math.max(Math.abs(prevClose), 1e-9)) * 100
-  const lastY = layout.yPrice(lastCandle.c)
   const lastUp = lastCandle.c >= prevOfLast.c
-  const lineTrendUp = visible.length > 1 ? lastCandle.c >= visible[0].c : lastUp
-  const lineTrendColor = lineTrendUp ? '#089981' : '#f23645'
-  const activeChartColor = terminalMode && (chartType === 'line' || chartType === 'area')
-    ? lineTrendColor
-    : terminalMode ? '#2962ff' : lastUp ? '#12c49e' : '#ff5565'
   const clock = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())} UTC`
-
-  function pointerToChart(e: ReactMouseEvent<SVGSVGElement>) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    const idx = Math.min(visible.length - 1, Math.max(0, Math.floor((x - PLOT_LEFT) / layout.step)))
-    return { x, y, idx, price: layout.priceFromY(y) }
-  }
-
-  function handleMove(e: ReactMouseEvent<SVGSVGElement>) {
-    const { x, idx } = pointerToChart(e)
-    if (x < PLOT_LEFT || x > PLOT_RIGHT) {
-      setHoverIdx(null)
-      return
-    }
-    setHoverIdx(idx)
-  }
-
-  function handleChartClick(e: ReactMouseEvent<SVGSVGElement>) {
-    const { x, y, idx, price } = pointerToChart(e)
-    if (x < PLOT_LEFT || x > PLOT_RIGHT || y < PRICE_TOP || y > PRICE_BOTTOM) return
-    if (tool === 'hline') {
-      setDrawings((prev) => [...prev, { id: `dr-${Date.now()}`, kind: 'hline', i1: idx, p1: price }])
-      notify(`Horizontal level placed at ${fmt(price, activeInst.decimals)}`)
-    } else if (tool === 'trend') {
-      if (!draftTrend) {
-        setDraftTrend({ i: idx, p: price })
-        notify('Click second point to finish trend line')
-      } else {
-        setDrawings((prev) => [
-          ...prev,
-          { id: `dr-${Date.now()}`, kind: 'trend', i1: draftTrend.i, p1: draftTrend.p, i2: idx, p2: price },
-        ])
-        setDraftTrend(null)
-        notify('Trend line added')
-      }
-    } else if (tool === 'zoom') {
-      setZoomDelta((z) => Math.min(60, z + 12))
-    }
-  }
 
   function toggleIndicator(id: IndicatorId) {
     setIndicators((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
-
-  function makeLinePath(vals: (number | null)[]) {
-    let d = ''
-    let penDown = false
-    for (let i = 0; i < vals.length; i += 1) {
-      const v = vals[i]
-      if (v === null) {
-        penDown = false
-        continue
-      }
-      const x = PLOT_LEFT + i * layout.step + layout.step / 2
-      const y = layout.yPrice(v)
-      d += `${penDown ? 'L' : 'M'} ${x.toFixed(1)} ${y.toFixed(1)} `
-      penDown = true
-    }
-    return d
-  }
-
-  function makeBollingerBandPath(values: (BollingerValue | null)[]) {
-    const points = values.flatMap((value, index) => value ? [{
-      x: PLOT_LEFT + index * layout.step + layout.step / 2,
-      upperY: layout.yPrice(value.upper),
-      lowerY: layout.yPrice(value.lower),
-    }] : [])
-    if (points.length < 2) return ''
-    const upper = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.upperY.toFixed(1)}`).join(' ')
-    const lower = points.slice().reverse().map((point) => `L ${point.x.toFixed(1)} ${point.lowerY.toFixed(1)}`).join(' ')
-    return `${upper} ${lower} Z`
   }
 
   function addAlertSubmit(e: FormEvent) {
@@ -933,12 +930,20 @@ export function ChartPage({
     const results = searchStatus === 'idle' ? liveWatchlistSearchResults : searchResults
     return results.filter((result) => symbolCategory === 'All' || symbolCategoryFor(result) === symbolCategory)
   }, [liveWatchlistSearchResults, searchResults, searchStatus, symbolCategory])
-
-  const linePath = useMemo(() => makeLinePath(visibleCloses), [visibleCloses, layout])
-  const areaPath = useMemo(
-    () => `${linePath} L ${(PLOT_LEFT + (visible.length - 1) * layout.step + layout.step / 2).toFixed(1)} ${PRICE_BOTTOM} L ${(PLOT_LEFT + layout.step / 2).toFixed(1)} ${PRICE_BOTTOM} Z`,
-    [linePath, visible.length, layout, PRICE_BOTTOM]
-  )
+  const indicatorLibraryItems = useMemo(() => {
+    const query = indicatorQuery.trim().toLowerCase()
+    if (indicatorLibrarySection !== 'technicals' && !query) return []
+    const tabbed = indicatorLibraryTab === 'Indicators'
+      ? indicatorCatalog
+      : indicatorCatalog.filter((indicator) => {
+        const title = `${indicator.title} ${indicator.type}`.toLowerCase()
+        if (indicatorLibraryTab === 'Strategies') return title.includes('strategy')
+        if (indicatorLibraryTab === 'Profiles') return title.includes('profile')
+        if (indicatorLibraryTab === 'Patterns') return /pattern|fractal|pivot|zigzag|swing/.test(title)
+        return /option|implied volatility|gamma|put|call/.test(title)
+      })
+    return tabbed.filter((indicator) => !query || `${indicator.title} ${indicator.type}`.toLowerCase().includes(query))
+  }, [indicatorCatalog, indicatorLibrarySection, indicatorLibraryTab, indicatorQuery])
 
   return (
     <div className={`chp-v2 ${terminalMode ? 'is-terminal' : ''}`} onClick={() => setOpenMenu(null)}>
@@ -1011,7 +1016,6 @@ export function ChartPage({
                     className={`chp-v2-pop-item ${interval === iv.id ? 'is-selected' : ''}`}
                     onClick={() => {
                       setIntervalId(iv.id)
-                      if (!INTRADAY_INTERVALS.includes(iv.id)) setIndicators((current) => current.filter((id) => id !== 'vwap'))
                       setOpenMenu(null)
                     }}
                   >
@@ -1069,41 +1073,19 @@ export function ChartPage({
             <button
               type="button"
               className={`chp-v2-tool-btn ${openMenu === 'indicators' || indicators.length > 0 ? 'is-active' : ''}`}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={openMenu === 'indicators'}
-              onClick={() => setOpenMenu((m) => (m === 'indicators' ? null : 'indicators'))}
+              onClick={() => {
+                setOpenMenu((current) => current === 'indicators' ? null : 'indicators')
+                setIndicatorLibrarySection('technicals')
+                setIndicatorLibraryTab('Indicators')
+              }}
             >
               <BarChart2 size={15} aria-hidden="true" />
               <span>Indicators</span>
               {indicators.length > 0 && <span className="chp-v2-ind-count">{indicators.length}</span>}
               <ChevronDown size={12} aria-hidden="true" />
             </button>
-            {openMenu === 'indicators' && (
-              <div className="chp-v2-popover" role="menu" style={{ minWidth: 272 }}>
-                <div className="chp-v2-pop-title">Overlay studies</div>
-                {INDICATOR_META.map((ind) => {
-                  const on = indicators.includes(ind.id)
-                  return (
-                    <button
-                      key={ind.id}
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={on}
-                      disabled={ind.id === 'vwap' && !vwapAvailable}
-                      title={ind.id === 'vwap' && !vwapAvailable ? 'Session VWAP is available on intraday intervals only' : undefined}
-                      className={`chp-v2-pop-item ${on ? 'is-selected' : ''} ${ind.id === 'vwap' && !vwapAvailable ? 'is-disabled' : ''}`}
-                      onClick={() => toggleIndicator(ind.id)}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <span className="chp-v2-pop-swatch" style={{ background: ind.color }} />
-                        <span>{ind.label}</span>
-                      </span>
-                      {on && <Check size={14} aria-hidden="true" />}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
           </div>
 
           <span className="chp-v2-sep" aria-hidden="true" />
@@ -1137,47 +1119,132 @@ export function ChartPage({
             <span>Replay</span>
           </button>
 
-          <button
-            type="button"
-            className="chp-v2-icon-btn"
-            disabled={drawings.length === 0}
-            aria-label="Undo drawing"
-            title="Undo drawing"
-            onClick={() => setDrawings((prev) => prev.slice(0, -1))}
-          >
-            <Undo2 size={16} aria-hidden="true" />
-          </button>
-          <button type="button" className="chp-v2-icon-btn" disabled aria-label="Redo drawing" title="Redo">
-            <Redo2 size={16} aria-hidden="true" />
-          </button>
         </div>
 
         <div className="chp-v2-top-right">
-          <button
-            type="button"
-            className="chp-v2-icon-btn"
-            aria-label="Layout setup"
-            title="Layout setup"
-            onClick={() => notify('Single-pane layout active')}
-          >
-            <Square size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="chp-v2-tool-btn"
-            title="Save layout"
-            onClick={() => notify('Layout saved to local session preview')}
-          >
-            <Save size={14} aria-hidden="true" />
-            <span>Save</span>
-            <ChevronDown size={11} aria-hidden="true" />
-          </button>
+          <div className="chp-v2-pop-wrap chp-v2-layout-wrap">
+            <button
+              type="button"
+              className={`chp-v2-icon-btn ${openMenu === 'layout' || chartLayout !== '1' ? 'is-active' : ''}`}
+              aria-label="Chart layout"
+              title="Chart layout"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'layout'}
+              onClick={() => setOpenMenu((current) => current === 'layout' ? null : 'layout')}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+            </button>
+            {openMenu === 'layout' && (
+              <div className="chp-v2-popover chp-v2-layout-popover" role="menu" aria-label="Choose chart layout">
+                <div className="chp-v2-pop-title">Chart layout</div>
+                {CHART_LAYOUTS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={chartLayout === item.id}
+                    className={`chp-v2-layout-option ${chartLayout === item.id ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setChartLayout(item.id)
+                      setOpenMenu(null)
+                    }}
+                  >
+                    <span className="chp-v2-layout-preview" style={{ gridTemplateColumns: `repeat(${item.columns}, 1fr)`, gridTemplateRows: `repeat(${item.rows}, 1fr)` }} aria-hidden="true">
+                      {Array.from({ length: item.columns * item.rows }, (_, index) => <i key={index} />)}
+                    </span>
+                    <span className="chp-v2-layout-copy">
+                      <strong>{item.label}</strong>
+                      <small>{item.detail}</small>
+                    </span>
+                    {chartLayout === item.id && <Check size={14} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="chp-v2-pop-wrap chp-v2-save-wrap">
+            <div className="chp-v2-save-control">
+              <button
+                type="button"
+                className="chp-v2-tool-btn chp-v2-save-main"
+                title="Save current chart layout"
+                onClick={() => saveWorkspaceLayout()}
+              >
+                <Save size={14} aria-hidden="true" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                className={`chp-v2-tool-btn chp-v2-save-caret ${openMenu === 'save' ? 'is-active' : ''}`}
+                aria-label="Open saved layouts"
+                title="Saved layouts"
+                aria-haspopup="dialog"
+                aria-expanded={openMenu === 'save'}
+                onClick={() => setOpenMenu((current) => current === 'save' ? null : 'save')}
+              >
+                <ChevronDown size={12} aria-hidden="true" />
+              </button>
+            </div>
+            {openMenu === 'save' && (
+              <div className="chp-v2-popover chp-v2-save-popover" role="dialog" aria-label="Save and restore chart layouts">
+                <div className="chp-v2-save-heading">
+                  <strong>Saved layouts</strong>
+                  <span>Stored on this device</span>
+                </div>
+                <form
+                  className="chp-v2-save-form"
+                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault()
+                    saveWorkspaceLayout(saveName)
+                  }}
+                >
+                  <input
+                    value={saveName}
+                    onChange={(event) => setSaveName(event.target.value)}
+                    maxLength={48}
+                    aria-label="Layout name"
+                    placeholder="Name this layout"
+                  />
+                  <button type="submit" aria-label="Save named layout" title="Save named layout">
+                    <Save size={14} aria-hidden="true" />
+                  </button>
+                </form>
+                <div className="chp-v2-save-list-heading">
+                  <span>Your layouts</span>
+                  <span>{savedLayouts.length}/20</span>
+                </div>
+                {savedLayouts.length ? (
+                  <div className="chp-v2-save-list">
+                    {savedLayouts.map((saved) => (
+                      <div className="chp-v2-saved-layout" key={saved.id}>
+                        <button type="button" className="chp-v2-saved-layout-load" onClick={() => loadWorkspaceLayout(saved)}>
+                          <span className="chp-v2-saved-layout-name">{saved.name}</span>
+                          <small>{saved.view.symbol} · {saved.view.interval} · {new Date(saved.updatedAt).toLocaleDateString()}</small>
+                        </button>
+                        <button
+                          type="button"
+                          className="chp-v2-saved-layout-delete"
+                          aria-label={`Delete ${saved.name}`}
+                          title={`Delete ${saved.name}`}
+                          onClick={() => deleteWorkspaceLayout(saved.id)}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="chp-v2-save-empty">No saved layouts yet. Save one to keep this chart setup.</div>
+                )}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="chp-v2-icon-btn"
             aria-label="Snapshot chart"
-            title="Snapshot chart"
-            onClick={() => notify('Chart snapshot link copied (demo)')}
+            title="Download chart snapshot"
+            onClick={downloadChartSnapshot}
           >
             <Camera size={16} aria-hidden="true" />
           </button>
@@ -1186,64 +1253,20 @@ export function ChartPage({
             className="chp-v2-icon-btn"
             aria-label="Publish idea"
             title="Share idea"
-            onClick={onOpenAuth}
+            onClick={openShareIdea}
           >
             <Lightbulb size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="chp-v2-trade-btn" onClick={onOpenAuth}>Trade</button>
+          <button type="button" className="chp-v2-trade-btn" onClick={() => setTradeModal(true)}>Trade</button>
           <button type="button" className="chp-v2-upgrade-btn" onClick={onOpenPricing}>Upgrade</button>
         </div>
       </header>
 
       {/* ── Main Workspace Grid ───────────────────────────────────────── */}
       <div className="chp-v2-body">
-        {/* Left Drawing Rail */}
-        <aside className="chp-v2-rail" aria-label="Drawing tools">
-          {TOOL_GROUPS.map((group, gi) => (
-            <div key={gi} style={{ display: 'contents' }}>
-              {gi > 0 && <div className="chp-v2-rail-sep" role="separator" />}
-              {group.map((t) => {
-                const Icon = t.icon
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`chp-v2-rail-btn ${tool === t.id ? 'is-active' : ''}`}
-                    aria-label={t.label}
-                    aria-pressed={tool === t.id}
-                    title={t.label}
-                    onClick={() => { setTool(t.id); setDraftTrend(null) }}
-                  >
-                    <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-          <button
-            type="button"
-            className={`chp-v2-rail-btn ${hideDrawings ? 'is-active' : ''}`}
-            aria-label={hideDrawings ? 'Show drawings' : 'Hide drawings'}
-            aria-pressed={hideDrawings}
-            title={hideDrawings ? 'Show drawings' : 'Hide drawings'}
-            onClick={() => setHideDrawings((h) => !h)}
-          >
-            {hideDrawings ? <EyeOff size={17} strokeWidth={1.6} aria-hidden="true" /> : <Eye size={17} strokeWidth={1.6} aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            className="chp-v2-rail-btn"
-            aria-label="Remove drawings"
-            title="Remove all drawings"
-            onClick={() => { setDrawings([]); setDraftTrend(null); notify('Cleared all drawings') }}
-          >
-            <Trash2 size={17} strokeWidth={1.6} aria-hidden="true" />
-          </button>
-        </aside>
-
         {/* Center Chart Stage */}
         <section className="chp-v2-center" aria-label={`Chart: ${activeInst.name}, ${interval} interval`}>
-          <div ref={stageRef} className="chp-v2-stage">
+          <div className="chp-v2-stage">
             {/* Floating Legend inside Chart (TV layout) */}
             <div className="chp-v2-legend">
               <div className="chp-v2-legend-row">
@@ -1302,27 +1325,6 @@ export function ChartPage({
                     <button type="button" aria-label="Hide volume" onClick={() => setShowVol(false)}>×</button>
                   </div>
                 )}
-                {indicators.map((id) => {
-                  const meta = INDICATOR_META.find((m) => m.id === id)!
-                  const val =
-                    id === 'sma20' ? sma20[activeIdx]
-                      : id === 'ema50' ? ema50[activeIdx]
-                        : id === 'bb' ? bb[activeIdx]?.basis ?? null
-                          : vwap[activeIdx]
-                  return (
-                    <div key={id} className="chp-v2-ind-pill">
-                      <span style={{ color: meta.color }}>{meta.short}</span>
-                      {id === 'bb' ? (
-                        <strong title="Upper band · basis · lower band" className="chp-v2-bb-values">
-                          U {indicatorText(bb[activeIdx]?.upper, activeInst.decimals)} · M {indicatorText(bb[activeIdx]?.basis, activeInst.decimals)} · L {indicatorText(bb[activeIdx]?.lower, activeInst.decimals)}
-                        </strong>
-                      ) : (
-                        <strong>{typeof val === 'number' && Number.isFinite(val) ? fmt(val, activeInst.decimals) : '—'}</strong>
-                      )}
-                      <button type="button" aria-label={`Remove ${meta.short}`} onClick={() => toggleIndicator(id)}>×</button>
-                    </div>
-                  )
-                })}
                 <button
                   type="button"
                   className="chp-v2-collapse"
@@ -1335,245 +1337,26 @@ export function ChartPage({
               </div>
             </div>
 
-            {/* Responsive 1:1 Pixel SVG Chart */}
+            {/* Vela native renderer uses Yahoo candles and its native indicator engine. */}
             {hasChartData ? (
-            <svg
-              className="chp-v2-svg"
-              viewBox={`0 0 ${W} ${H}`}
-              width={W}
-              height={H}
-              style={{ cursor: tool === 'hline' || tool === 'trend' ? 'crosshair' : tool === 'zoom' ? 'zoom-in' : 'crosshair' }}
-              role="img"
-              aria-label={`${activeInst.name} ${chartType} chart`}
-              onMouseMove={handleMove}
-              onMouseLeave={() => setHoverIdx(null)}
-              onClick={handleChartClick}
-            >
-              <defs>
-                <linearGradient id="chp-v2-area-grad" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor={lineTrendColor} stopOpacity={indicators.length ? '0' : '0.18'} />
-                  <stop offset="100%" stopColor={lineTrendColor} stopOpacity={indicators.length ? '0' : '0.01'} />
-                </linearGradient>
-              </defs>
-
-              <rect x="0" y="0" width={W} height={H} fill="#000000" />
-
-              {/* Subtle dotted gridlines */}
-              {showGrid && layout.ticks.map((t, i) => (
-                <line
-                  key={`hg-${i}`}
-                  x1={0}
-                  x2={PLOT_RIGHT}
-                  y1={t.y}
-                  y2={t.y}
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeDasharray="2 3"
-                />
-              ))}
-              {showGrid && layout.xLabels.map(({ i, x }) => (
-                <line
-                  key={`vg-${i}`}
-                  x1={x}
-                  x2={x}
-                  y1={0}
-                  y2={H - XAXIS_H}
-                  stroke="rgba(255,255,255,0.065)"
-                  strokeDasharray="2 3"
-                />
-              ))}
-
-              {/* Pane dividers */}
-              <line x1={PLOT_RIGHT} x2={PLOT_RIGHT} y1={0} y2={H} stroke="rgba(255,255,255,0.08)" />
-              <line x1={0} x2={W} y1={H - XAXIS_H} y2={H - XAXIS_H} stroke="rgba(255,255,255,0.08)" />
-              {showVol && <line x1={0} x2={PLOT_RIGHT} y1={PRICE_BOTTOM} y2={PRICE_BOTTOM} stroke="rgba(255,255,255,0.045)" />}
-
-              {/* Price axis labels */}
-              {layout.ticks.map((t, i) => (
-                <text key={`pt-${i}`} x={PLOT_RIGHT + 10} y={t.y + 3.5} className="chp-v2-axis-text">
-                  {fmt(t.price, activeInst.decimals)}
-                </text>
-              ))}
-
-              {/* Bollinger Bands */}
-              {indicators.includes('bb') && (
-                <>
-                  <path d={makeBollingerBandPath(bb)} fill="rgba(168,85,247,0.055)" stroke="none" />
-                  <path d={makeLinePath(bb.map((value) => value?.upper ?? null))} fill="none" stroke="rgba(192,132,252,0.88)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                  {!indicators.includes('sma20') && <path d={makeLinePath(bb.map((value) => value?.basis ?? null))} fill="none" stroke="rgba(192,132,252,0.62)" strokeWidth="1.1" strokeDasharray="3 3" strokeLinecap="round" />}
-                  <path d={makeLinePath(bb.map((value) => value?.lower ?? null))} fill="none" stroke="rgba(192,132,252,0.88)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                </>
-              )}
-
-              {/* Volume bars */}
-              {showVol && visible.map((c, i) => {
-                const x = PLOT_LEFT + i * layout.step + layout.step / 2
-                const up = c.c >= c.o
-                const vTop = layout.yVol(c.v)
-                return (
-                  <rect
-                    key={`v-${i}`}
-                    x={x - layout.candleW / 2}
-                    y={vTop}
-                    width={layout.candleW}
-                    height={Math.max(1, VOL_BOTTOM - vTop)}
-                    fill={up ? '#089981' : '#f23645'}
-                    opacity="0.45"
-                  />
-                )
-              })}
-
-              {/* Main Price Series */}
-              {(chartType === 'candles' || chartType === 'hollow') && visible.map((c, i) => {
-                const x = PLOT_LEFT + i * layout.step + layout.step / 2
-                const up = c.c >= c.o
-                const color = up ? '#089981' : '#f23645'
-                const yO = layout.yPrice(c.o)
-                const yC = layout.yPrice(c.c)
-                const top = Math.min(yO, yC)
-                const bodyH = Math.max(1.2, Math.abs(yC - yO))
-                const isHollow = chartType === 'hollow' && up
-                return (
-                  <g key={`c-${i}`}>
-                    <line x1={x} x2={x} y1={layout.yPrice(c.h)} y2={layout.yPrice(c.l)} stroke={color} strokeWidth="1.15" />
-                    <rect
-                      x={x - layout.candleW / 2}
-                      y={top}
-                      width={layout.candleW}
-                      height={bodyH}
-                      fill={isHollow ? '#000000' : color}
-                      stroke={isHollow ? color : 'none'}
-                      strokeWidth={isHollow ? 1.1 : 0}
-                    />
-                  </g>
-                )
-              })}
-
-              {chartType === 'area' && (
-                <>
-                  <path d={areaPath} fill="url(#chp-v2-area-grad)" />
-                  <path d={linePath} fill="none" stroke={lineTrendColor} strokeWidth="2" />
-                </>
-              )}
-
-              {chartType === 'line' && (
-                <path d={linePath} fill="none" stroke={lineTrendColor} strokeWidth="2" />
-              )}
-
-              {/* Moving average overlays */}
-              {indicators.includes('sma20') && (
-                <path d={makeLinePath(sma20)} fill="none" stroke="#60a5fa" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-              {indicators.includes('ema50') && (
-                <path d={makeLinePath(ema50)} fill="none" stroke="#fbbf24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-              {indicators.includes('vwap') && (
-                <path d={makeLinePath(vwap)} fill="none" stroke="#38bdf8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-
-              {/* User Drawings */}
-              {!hideDrawings && drawings.map((d) => {
-                if (d.kind === 'hline') {
-                  const y = layout.yPrice(d.p1)
-                  return (
-                    <g key={d.id}>
-                      <line x1={0} x2={PLOT_RIGHT} y1={y} y2={y} stroke="#5c8dff" strokeWidth="1.3" strokeDasharray="4 3" />
-                      <rect x={PLOT_RIGHT + 2} y={y - 9} width={AXIS_W - 6} height={18} rx={3} fill="#2563eb" />
-                      <text x={PLOT_RIGHT + AXIS_W / 2 - 1} y={y + 3.5} textAnchor="middle" className="chp-v2-tag-text">
-                        {fmt(d.p1, activeInst.decimals)}
-                      </text>
-                    </g>
-                  )
-                }
-                const x1 = PLOT_LEFT + d.i1 * layout.step + layout.step / 2
-                const y1 = layout.yPrice(d.p1)
-                const x2 = PLOT_LEFT + (d.i2 ?? d.i1) * layout.step + layout.step / 2
-                const y2 = layout.yPrice(d.p2 ?? d.p1)
-                return (
-                  <g key={d.id}>
-                    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#5c8dff" strokeWidth="1.8" />
-                    <circle cx={x1} cy={y1} r={3.5} fill="#07090e" stroke="#5c8dff" strokeWidth="1.5" />
-                    <circle cx={x2} cy={y2} r={3.5} fill="#07090e" stroke="#5c8dff" strokeWidth="1.5" />
-                  </g>
-                )
-              })}
-
-              {/* Event Badges pinned cleanly along bottom volume floor (TV style) */}
-              {showEvents && layout.eventIdx.map((ev, n) => {
-                const x = PLOT_LEFT + ev.idx * layout.step + layout.step / 2
-                const y = H - XAXIS_H - 12
-                return (
-                  <g key={`ev-${n}`}>
-                    <circle cx={x} cy={y} r="8.5" fill="#0c0f16" stroke={ev.bg} strokeWidth="1.5" />
-                    <text x={x} y={y + 3.3} textAnchor="middle" className="chp-v2-event-txt" style={{ fill: ev.bg }}>{ev.tag}</text>
-                  </g>
-                )
-              })}
-
-              {/* Last price dashed line + axis badge */}
-              <line x1={0} x2={PLOT_RIGHT} y1={lastY} y2={lastY} stroke={activeChartColor} strokeWidth="1" strokeDasharray="4 3" />
-              <rect x={PLOT_RIGHT + 2} y={lastY - 10} width={AXIS_W - 6} height={20} rx={3} fill={activeChartColor} />
-              <text x={PLOT_RIGHT + AXIS_W / 2 - 1} y={lastY + 3.5} textAnchor="middle" className="chp-v2-tag-text">
-                {fmt(lastCandle.c, activeInst.decimals)}
-              </text>
-
-              {/* Volume axis pill (bottom-right, matching TV) */}
-              {showVol && (
-                <>
-                  <rect x={PLOT_RIGHT + 2} y={VOL_BOTTOM - 18} width={AXIS_W - 6} height={18} rx={3} fill="#0e4f43" />
-                  <text x={PLOT_RIGHT + AXIS_W / 2 - 1} y={VOL_BOTTOM - 5.5} textAnchor="middle" className="chp-v2-tag-text" style={{ fontSize: 10 }}>
-                    {activeInst.volLabel}
-                  </text>
-                </>
-              )}
-
-              {/* Subtle bottom-left Valhalla watermark */}
-              <text x={14} y={H - XAXIS_H - 12} className="chp-v2-watermark">Valhalla</text>
-
-              {/* X Axis Labels */}
-              {layout.xLabels.map(({ c, i, x }, arrIdx, arr) => {
-                const isLast = arrIdx === arr.length - 1
-                return (
-                  <text key={`xl-${i}`} x={x} y={H - 8} textAnchor="middle" className={`chp-v2-axis-text ${isLast ? 'is-year' : ''}`}>
-                    {isLast ? '2027' : terminalMode ? c.label.split(' ')[0] : c.label}
-                  </text>
-                )
-              })}
-
-              {/* Crosshair */}
-              {hoverIdx !== null && (
-                <g>
-                  <line
-                    x1={PLOT_LEFT + activeIdx * layout.step + layout.step / 2}
-                    x2={PLOT_LEFT + activeIdx * layout.step + layout.step / 2}
-                    y1={0}
-                    y2={H - XAXIS_H}
-                    stroke="rgba(255,255,255,0.34)"
-                    strokeDasharray="3 3"
-                  />
-                  <line x1={0} x2={PLOT_RIGHT} y1={layout.yPrice(active.c)} y2={layout.yPrice(active.c)} stroke="rgba(255,255,255,0.34)" strokeDasharray="3 3" />
-                  <rect x={PLOT_RIGHT + 2} y={layout.yPrice(active.c) - 10} width={AXIS_W - 6} height={20} rx={3} fill="#31394a" />
-                  <text x={PLOT_RIGHT + AXIS_W / 2 - 1} y={layout.yPrice(active.c) + 3.5} textAnchor="middle" className="chp-v2-tag-text">
-                    {fmt(active.c, activeInst.decimals)}
-                  </text>
-                  <rect
-                    x={Math.min(Math.max(PLOT_LEFT + activeIdx * layout.step + layout.step / 2 - 34, 4), PLOT_RIGHT - 72)}
-                    y={H - XAXIS_H + 3}
-                    width={68}
-                    height={20}
-                    rx={3}
-                    fill="#31394a"
-                  />
-                  <text
-                    x={Math.min(Math.max(PLOT_LEFT + activeIdx * layout.step + layout.step / 2, 38), PLOT_RIGHT - 38)}
-                    y={H - XAXIS_H + 16.5}
-                    textAnchor="middle"
-                    className="chp-v2-tag-text"
-                  >
-                    {active.label}
-                  </text>
-                </g>
-              )}
-            </svg>
+              <VelaChartSurface
+                symbol={activeInst.symbol}
+                marketKey={marketKey}
+                data={chartVelaCandles}
+                interval={interval}
+                range={range}
+                chartType={chartType}
+                indicators={indicators}
+                layout={chartLayout}
+                showVolume={showVol}
+                showGrid={showGrid}
+                zoomDelta={zoomDelta}
+                onLayoutChange={onVelaLayoutChange}
+                onWorkspaceChange={onVelaWorkspaceChange}
+                onCrosshairTime={onVelaCrosshairTime}
+                onIndicatorCatalogChange={onVelaIndicatorCatalog}
+                onIndicatorsChange={onVelaIndicatorsChange}
+              />
             ) : (
               <div className="chp-v2-empty-chart" role="status" aria-live="polite">
                 <strong>{marketStatus === 'loading' ? 'Loading market candles' : 'Chart data unavailable'}</strong>
@@ -1584,7 +1367,6 @@ export function ChartPage({
                 </span>
               </div>
             )}
-
             {/* Replay Floating Controls */}
             {replayOn && (
               <div className="chp-v2-replay-bar" role="toolbar" aria-label="Bar replay controls">
@@ -1671,16 +1453,6 @@ export function ChartPage({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="chp-v2-icon-btn is-sm"
-              aria-label="Toggle event markers"
-              aria-pressed={showEvents}
-              title="Toggle earnings & dividend markers"
-              onClick={() => setShowEvents((v) => !v)}
-            >
-              <CalendarDays size={14} aria-hidden="true" />
-            </button>
             <span className="chp-v2-bb-spacer" />
             <span className="chp-v2-clock">{clock}</span>
             <button
@@ -1949,9 +1721,6 @@ export function ChartPage({
                   <div><dt>Close</dt><dd>{fmt(active.c, activeInst.decimals)}</dd></div>
                   <div><dt>Change</dt><dd className={delta >= 0 ? 'chp-v2-up' : 'chp-v2-dn'}>{deltaPct.toFixed(2)}%</dd></div>
                   <div><dt>Volume</dt><dd>{active.v.toFixed(2)} M</dd></div>
-                  <div><dt>SMA 20</dt><dd>{indicatorText(sma20[activeIdx], activeInst.decimals)}</dd></div>
-                  <div><dt>EMA 50</dt><dd>{indicatorText(ema50[activeIdx], activeInst.decimals)}</dd></div>
-                  <div><dt>VWAP</dt><dd>{indicatorText(vwap[activeIdx], activeInst.decimals)}</dd></div>
                 </dl>
               </div>
             </>
@@ -1964,7 +1733,6 @@ export function ChartPage({
                 {([
                   ['Show gridlines', showGrid, () => setShowGrid((v) => !v)],
                   ['Show volume histogram', showVol, () => setShowVol((v) => !v)],
-                  ['Show event markers (E / D)', showEvents, () => setShowEvents((v) => !v)],
                   ['Show Sell / Buy boxes', showQuotes, () => setShowQuotes((v) => !v)],
                 ] as const).map(([label, val, toggle]) => (
                   <button key={label} type="button" className="chp-v2-pop-item" onClick={toggle}>
@@ -1999,11 +1767,123 @@ export function ChartPage({
           <button type="button" className="chp-v2-icon-btn is-products" aria-label={terminalMode ? 'Stock screener table' : 'All tools'} title={terminalMode ? 'Stock screener table' : 'All tools'} onClick={() => terminalMode ? onOpenScreenerTable?.() : setSidePanel('watchlist')}>
             <LayoutGrid size={15} strokeWidth={2} aria-hidden="true" />
           </button>
-          <button type="button" className="chp-v2-icon-btn" aria-label="Help" title="Help" onClick={() => notify('Tip: Select Trend line or Horizontal line to draw directly on chart')}>
+          <button type="button" className="chp-v2-icon-btn" aria-label="Help" title="Help" onClick={() => notify('Use the Vela toolbar on the chart’s left edge to draw lines, shapes, and measurements')}>
             <HelpCircle size={17} strokeWidth={1.6} aria-hidden="true" />
           </button>
         </aside>
       </div>
+
+      {openMenu === 'indicators' && (
+        <div className="chp-v2-indicator-backdrop" role="presentation" onClick={() => setOpenMenu(null)}>
+          <section
+            className="chp-v2-indicator-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chp-v2-indicator-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="chp-v2-indicator-modal-head">
+              <h2 id="chp-v2-indicator-title">Indicators, metrics, and strategies</h2>
+              <button type="button" className="chp-v2-icon-btn" aria-label="Close indicator library" onClick={() => setOpenMenu(null)}>
+                <X size={19} aria-hidden="true" />
+              </button>
+            </header>
+
+            <label className="chp-v2-indicator-search">
+              <Search size={22} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search"
+                aria-label="Search Vela indicators"
+                autoFocus
+                value={indicatorQuery}
+                onChange={(event) => setIndicatorQuery(event.target.value)}
+              />
+            </label>
+
+            <div className="chp-v2-indicator-library-body">
+              <aside className="chp-v2-indicator-library-nav" aria-label="Indicator library sections">
+                {INDICATOR_LIBRARY_GROUPS.map((group) => (
+                  <div className="chp-v2-indicator-nav-group" key={group.title}>
+                    <div className="chp-v2-indicator-nav-label">{group.title}</div>
+                    {group.items.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={`chp-v2-indicator-nav-item ${indicatorLibrarySection === item.id ? 'is-active' : ''}`}
+                          aria-current={indicatorLibrarySection === item.id ? 'page' : undefined}
+                          onClick={() => setIndicatorLibrarySection(item.id)}
+                        >
+                          <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
+              </aside>
+
+              <main className="chp-v2-indicator-library-main">
+                <div className="chp-v2-indicator-tabs" role="tablist" aria-label="Library type">
+                  {INDICATOR_LIBRARY_TABS.map((tab) => (
+                    <button
+                      type="button"
+                      role="tab"
+                      key={tab}
+                      aria-selected={indicatorLibraryTab === tab}
+                      className={`chp-v2-indicator-tab ${indicatorLibraryTab === tab ? 'is-active' : ''}`}
+                      onClick={() => setIndicatorLibraryTab(tab)}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="chp-v2-indicator-results-head">
+                  <span>{indicatorQuery.trim() ? 'SEARCH RESULTS' : indicatorLibraryTab === 'Indicators' ? 'SCRIPT NAME' : indicatorLibraryTab.toUpperCase()}</span>
+                  <span>{indicatorLibraryItems.length ? `${indicatorLibraryItems.length} studies` : ''}</span>
+                </div>
+
+                <div className="chp-v2-indicator-results" role="group" aria-label="Vela native indicators">
+                  {!indicatorCatalog.length ? (
+                    <div className="chp-v2-indicator-empty" role="status">Loading Vela’s native indicator library…</div>
+                  ) : indicatorLibraryItems.length ? indicatorLibraryItems.map((indicator) => {
+                    const on = indicators.includes(indicator.type) || indicator.present
+                    return (
+                      <button
+                        type="button"
+                        key={indicator.type}
+                        role="menuitemcheckbox"
+                        aria-checked={on}
+                        disabled={!indicator.supported}
+                        title={!indicator.supported ? `${indicator.title} is not available for this instrument` : undefined}
+                        className={`chp-v2-indicator-result ${on ? 'is-selected' : ''}`}
+                        onClick={() => toggleIndicator(indicator.type)}
+                      >
+                        <span className="chp-v2-indicator-result-name">{indicator.title}</span>
+                        {indicator.beta && <span className="chp-v2-indicator-tag">BETA</span>}
+                        {on && <Check size={16} aria-hidden="true" />}
+                      </button>
+                    )
+                  }) : (
+                    <div className="chp-v2-indicator-empty" role="status">
+                      {indicatorLibrarySection !== 'technicals' && !indicatorQuery.trim()
+                        ? indicatorLibrarySection === 'my-scripts' ? 'Your saved scripts will appear here.'
+                          : indicatorLibrarySection === 'purchased' ? 'Purchased scripts will appear here.'
+                            : indicatorLibrarySection === 'fundamentals' ? 'No fundamental studies are available in this Vela catalog.'
+                              : 'Community collections are not connected to the Vela native catalog yet.'
+                        : indicatorLibraryTab === 'Strategies' ? 'Vela’s built-in library provides chart indicators; strategies are not available here.'
+                          : `No ${indicatorLibraryTab.toLowerCase()} match this search.`}
+                    </div>
+                  )}
+                </div>
+              </main>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Symbol Search Modal */}
       {symbolModal && (
@@ -2126,6 +2006,127 @@ export function ChartPage({
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {shareIdeaModal && (
+        <div className="chp-v2-modal-bg" role="dialog" aria-modal="true" aria-labelledby="chp-v2-share-title" onClick={() => setShareIdeaModal(false)}>
+          <section className="chp-v2-modal chp-v2-share-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="chp-v2-share-heading">
+              <div>
+                <span className="chp-v2-share-eyebrow">SHARE A MARKET IDEA</span>
+                <h2 id="chp-v2-share-title">Write your thesis</h2>
+                <p>Your idea includes a link back to this chart.</p>
+              </div>
+              <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Close" onClick={() => setShareIdeaModal(false)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="chp-v2-share-context">
+              <strong>{symbol}</strong>
+              <span>{selectedInst.name}</span>
+              <span className="chp-v2-share-context-divider" aria-hidden="true">·</span>
+              <span>{interval} chart</span>
+              <span className="chp-v2-share-context-price">{fmt(activeInst.last, activeInst.decimals)} {activeInst.currency}</span>
+            </div>
+            <form className="chp-v2-share-form" onSubmit={submitShareIdea}>
+              <label>
+                <span>Title</span>
+                <input
+                  className="chp-v2-input"
+                  value={shareIdeaTitle}
+                  maxLength={100}
+                  required
+                  onChange={(event) => setShareIdeaTitle(event.target.value)}
+                  placeholder="What’s your market idea?"
+                />
+              </label>
+              <fieldset className="chp-v2-share-direction">
+                <legend>Bias</legend>
+                {(['Long', 'Short'] as const).map((direction) => (
+                  <button
+                    key={direction}
+                    type="button"
+                    aria-pressed={shareIdeaDirection === direction}
+                    className={shareIdeaDirection === direction ? `is-active ${direction.toLowerCase()}` : ''}
+                    onClick={() => setShareIdeaDirection(direction)}
+                  >
+                    {direction}
+                  </button>
+                ))}
+              </fieldset>
+              <label>
+                <span>Why are you watching it?</span>
+                <textarea
+                  className="chp-v2-input chp-v2-share-textarea"
+                  value={shareIdeaText}
+                  maxLength={1200}
+                  required
+                  onChange={(event) => setShareIdeaText(event.target.value)}
+                  placeholder="Describe the setup, levels, or conditions that would change your view…"
+                  rows={5}
+                />
+                <small>{shareIdeaText.length}/1200</small>
+              </label>
+              <div className="chp-v2-share-actions">
+                <button type="button" className="chp-v2-trade-btn" onClick={() => setShareIdeaModal(false)}>Cancel</button>
+                <button type="submit" className="chp-v2-upgrade-btn">Share idea</button>
+              </div>
+              <p className="chp-v2-share-note">Opens your device’s share sheet, or copies the idea and chart link.</p>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {tradeModal && (
+        <div className="chp-v2-modal-bg" role="dialog" aria-modal="true" aria-labelledby="chp-v2-trade-title" onClick={() => setTradeModal(false)}>
+          <section className="chp-v2-modal chp-v2-trade-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="chp-v2-share-heading">
+              <div>
+                <span className="chp-v2-share-eyebrow">TRADE {symbol}</span>
+                <h2 id="chp-v2-trade-title">Choose how to trade</h2>
+                <p>Practice with virtual funds or continue with a broker.</p>
+              </div>
+              <button type="button" className="chp-v2-icon-btn is-sm" aria-label="Close" onClick={() => setTradeModal(false)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="chp-v2-trade-options">
+              <button
+                type="button"
+                className="chp-v2-trade-option"
+                onClick={() => {
+                  setTradeModal(false)
+                  if (onNavigate) onNavigate('#/trading')
+                  else window.location.hash = '#/trading'
+                }}
+              >
+                <span className="chp-v2-trade-option-icon is-paper"><CandlestickChart size={19} aria-hidden="true" /></span>
+                <span className="chp-v2-trade-option-copy">
+                  <strong>Paper trading</strong>
+                  <small>Practice orders risk-free with virtual funds.</small>
+                </span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="chp-v2-trade-option"
+                onClick={() => {
+                  setTradeModal(false)
+                  if (onNavigate) onNavigate('#/brokers')
+                  else window.location.hash = '#/brokers'
+                }}
+              >
+                <span className="chp-v2-trade-option-icon"><Plus size={19} aria-hidden="true" /></span>
+                <span className="chp-v2-trade-option-copy">
+                  <strong>Connect a broker</strong>
+                  <small>Explore supported brokers and account options.</small>
+                </span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <button type="button" className="chp-v2-trade-modal-cancel" onClick={() => setTradeModal(false)}>Cancel</button>
+          </section>
         </div>
       )}
 

@@ -784,14 +784,24 @@ const PAGE_IDS: PageId[] = [
 ]
 
 function pageFromHash(hash: string): PageId {
-  const clean = hash.replace(/^#\//, '')
+  const clean = hash.replace(/^#\//, '').split('?')[0]
   if (clean.startsWith('instrument/')) return 'instrument'
   if (PAGE_IDS.includes(clean as PageId)) return clean as PageId
   return 'home'
 }
 
-function instrumentSymbolFromHash(hash: string): string | null {
+function chartSymbolFromHash(hash: string): string | null {
   const clean = hash.replace(/^#\//, '')
+  if (!clean.startsWith('chart')) return null
+  const [route, query = ''] = clean.split('?')
+  const querySymbol = new URLSearchParams(query).get('symbol')
+  const pathSymbol = route.split('/')[1]
+  const symbol = querySymbol ?? pathSymbol
+  return symbol?.trim() ? symbol.trim().toUpperCase() : null
+}
+
+function instrumentSymbolFromHash(hash: string): string | null {
+  const clean = hash.replace(/^#\//, '').split('?')[0]
   if (!clean.startsWith('instrument/')) return null
   try {
     const symbol = decodeURIComponent(clean.slice('instrument/'.length).split('/')[0]).trim()
@@ -802,7 +812,7 @@ function instrumentSymbolFromHash(hash: string): string | null {
 }
 
 function instrumentTabFromHash(hash: string): InstrumentProfileTab {
-  const clean = hash.replace(/^#\//, '')
+  const clean = hash.replace(/^#\//, '').split('?')[0]
   const requested = clean.startsWith('instrument/') ? clean.slice('instrument/'.length).split('/')[1] : undefined
   return requested === 'chart' || requested === 'stats' || requested === 'financials' || requested === 'filings' || requested === 'details'
     ? requested
@@ -811,7 +821,7 @@ function instrumentTabFromHash(hash: string): InstrumentProfileTab {
 
 export default function App() {
   const [page, setPage] = useState<PageId>(() => pageFromHash(window.location.hash))
-  const [chartSymbol, setChartSymbol] = useState('PLTR')
+  const [chartSymbol, setChartSymbol] = useState(() => chartSymbolFromHash(window.location.hash) ?? 'PLTR')
   const [profileSymbol, setProfileSymbol] = useState(() => instrumentSymbolFromHash(window.location.hash) ?? 'PLTR')
   const [profileTab, setProfileTab] = useState<InstrumentProfileTab>(() => instrumentTabFromHash(window.location.hash))
   const [selectedIndexCode, setSelectedIndexCode] = useState<string>('SPX')
@@ -946,6 +956,8 @@ export default function App() {
       }
       setPricingOpen(false)
       setPage(pageFromHash(hash))
+      const chartSymbol = chartSymbolFromHash(hash)
+      if (chartSymbol) setChartSymbol(chartSymbol)
       const instrumentSymbol = instrumentSymbolFromHash(hash)
       if (instrumentSymbol) {
         setProfileSymbol(instrumentSymbol)
@@ -1589,6 +1601,7 @@ export default function App() {
           onNavigateHome={() => navigateToPage('home')}
           onOpenAuth={() => openAuth()}
           onOpenPricing={() => openPricing()}
+          onNavigate={navigateHash}
         />
       )}
       {page === 'instrument' && (
@@ -2697,6 +2710,7 @@ export default function App() {
                     {selectedPlanNote && (
                       <span className="tv-authpage-plan-pill">{selectedPlanNote}</span>
                     )}
+                    <span className="tv-authpage-kicker">{authMode === 'signup' ? 'YOUR MARKET WORKSPACE' : 'ACCOUNT ACCESS'}</span>
                     <h3 id="tv-auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h3>
                     <p>
                       {authMode === 'signup'
@@ -2824,6 +2838,7 @@ export default function App() {
                     {selectedPlanNote && (
                       <span className="tv-authpage-plan-pill">{selectedPlanNote}</span>
                     )}
+                    <span className="tv-authpage-kicker">{authMode === 'signup' ? 'YOUR MARKET WORKSPACE' : 'ACCOUNT ACCESS'}</span>
                     <h3 id="tv-auth-title">{authMode === 'signup' ? 'Sign up with email' : 'Log in with email'}</h3>
                     <p>
                       {authMode === 'signup'

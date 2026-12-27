@@ -1,0 +1,116 @@
+.vela-chart-surface {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+  color-scheme: dark;
+}
+
+.vela-chart-surface canvas {
+  display: block;
+}
+
+/* The app owns the chart header; Vela's shared workspace header stays hidden. */
+.vela-chart-surface > .vela-workspace > .vela-widget-topbar {
+  display: none !important;
+}
+
+.chp-v2-stage .vela-attribution-custom .vh-chart-attribution {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(238, 240, 244, 0.78);
+  white-space: nowrap;
+  font-family: var(--font-display, 'Plus Jakarta Sans', Inter, sans-serif);
+}
+
+.chp-v2-stage .vh-chart-attribution-mark {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 18px;
+}
+
+.chp-v2-stage .vh-chart-attribution-name {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.chp-v2-stage .vh-chart-attribution-credit {
+  margin-left: 3px;
+  color: rgba(185, 190, 200, 0.65);
+  font-family: var(--font-body, Inter, ui-sans-serif, system-ui, sans-serif);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.chp-v2-stage .vh-chart-attribution-credit a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.chp-v2-stage .vh-chart-attribution-credit a:hover {
+  color: rgba(238, 240, 244, 0.9);
+  text-decoration: underline;
+}
+
+/* Keep Vela's native drawing rail aligned with the compact Valhalla tool rail. */
+.chp-v2-stage .vela-dtb {
+  width: 48px !important;
+  gap: 3px !important;
+  padding: 8px 0 !important;
+  background: #000 !important;
+  border-right: 1px solid #252525 !important;
+  color: #b4b4be !important;
+}
+
+.chp-v2-stage .vela-dtb-btn,
+.chp-v2-stage .vela-dtb-cell,
+.chp-v2-stage .vela-dtb-icon {
+  height: 34px !important;
+}
+
+.chp-v2-stage .vela-dtb-icon {
+  width: 34px !important;
+}
+
+.chp-v2-stage .vela-dtb-hit {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px !important;
+}
+
+.chp-v2-stage .vela-dtb-hit > span {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+.chp-v2-stage .vela-dtb-btn:hover .vela-dtb-hit,
+.chp-v2-stage .vela-dtb-icon:hover .vela-dtb-hit,
+.chp-v2-stage .vela-dtb-arrow:hover .vela-dtb-hit {
+  background: #252525 !important;
+}
+
+.chp-v2-stage .vela-dtb-btn[data-active='1'] .vela-dtb-hit,
+.chp-v2-stage .vela-dtb-cell[data-active='1'] .vela-dtb-hit,
+.chp-v2-stage .vela-dtb-cell.vela-open .vela-dtb-arrow .vela-dtb-hit {
+  background: #242429 !important;
+}
+
+/* Match the compact dark hover labels used by the former chart tool rail. */
+.chp-v2-stage [style*="vela-z-tooltip"] {
+  background: #1b1b1e !important;
+  border: 1px solid #37373c !important;
+  border-radius: 6px !important;
+  color: #eeeeef !important;
+  padding: 5px 8px !important;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 42%) !important;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+}
